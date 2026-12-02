@@ -24,7 +24,11 @@ async def main():
         raise SystemExit("尚未配置 AGREEMENT_BASE_URL 和 AGREEMENT_MODEL。")
     source = parse_file(Path(sys.argv[1]).read_bytes(), Path(sys.argv[1]).name)
     config = ModelConfig(
-        base_url=base_url, model=model, api_key=os.environ.get("AGREEMENT_API_KEY", "")
+        base_url=base_url,
+        model=model,
+        api_key=os.environ.get("AGREEMENT_API_KEY", ""),
+        wire_api=os.environ.get("AGREEMENT_WIRE_API", "chat"),
+        reasoning_effort=os.environ.get("AGREEMENT_REASONING_EFFORT", ""),
     )
 
     async def emit(event, data):

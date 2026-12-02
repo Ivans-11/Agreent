@@ -9,7 +9,7 @@ export default function SettingsPanel({ close, saved }: { close: () => void; sav
   useEffect(() => {
     api
       ?.getSettings()
-      .then(setValue)
+      .then((settings) => setValue({ ...defaults, ...settings }))
       .catch((e) => setMessage(errorMessage(e)));
   }, []);
   async function save(e: React.FormEvent) {
@@ -45,6 +45,18 @@ export default function SettingsPanel({ close, saved }: { close: () => void; sav
         </p>
         <form onSubmit={save}>
           <label>
+            接口类型
+            <select
+              value={value.wire_api}
+              onChange={(e) =>
+                setValue({ ...value, wire_api: e.target.value as typeof value.wire_api })
+              }
+            >
+              <option value="chat">Chat Completions</option>
+              <option value="responses">Responses（Codex 使用的接口）</option>
+            </select>
+          </label>
+          <label>
             API 基础地址
             <input
               required
@@ -73,6 +85,23 @@ export default function SettingsPanel({ close, saved }: { close: () => void; sav
             />
           </label>
           <div className="form-grid">
+            <label>
+              推理强度
+              <select
+                value={value.reasoning_effort}
+                onChange={(e) =>
+                  setValue({
+                    ...value,
+                    reasoning_effort: e.target.value as typeof value.reasoning_effort,
+                  })
+                }
+              >
+                <option value="">服务默认</option>
+                <option value="low">低（low）</option>
+                <option value="medium">中（medium）</option>
+                <option value="high">高（high）</option>
+              </select>
+            </label>
             <label>
               单次输出上限
               <input

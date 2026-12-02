@@ -35,7 +35,7 @@ function createFloatingShell(panel, root) {
     },
   });
   launcher.setAlwaysOnTop(true, 'floating');
-  panel.setAlwaysOnTop(true, 'floating');
+  panel.setAlwaysOnTop(false);
   launcher.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   panel.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   launcher.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

@@ -52,6 +52,8 @@ export interface Result {
   estimated: boolean;
 }
 export interface Settings {
+  wire_api: 'chat' | 'responses';
+  reasoning_effort: '' | 'low' | 'medium' | 'high';
   base_url: string;
   model: string;
   api_key: string;

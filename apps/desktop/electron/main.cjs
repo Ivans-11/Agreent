@@ -15,7 +15,15 @@ const { createFloatingShell } = require('./floating.cjs');
 
 let window,
   engine,
-  settings = { base_url: '', model: '', api_key: '', max_tokens: 4000, token_budget: 60000 };
+  settings = {
+    base_url: '',
+    model: '',
+    api_key: '',
+    max_tokens: 4000,
+    token_budget: 60000,
+    wire_api: 'chat',
+    reasoning_effort: '',
+  };
 let windowChoices = new Map();
 let shell;
 const root = path.resolve(__dirname, '../../..');
@@ -50,6 +58,10 @@ function validateSettings(value) {
     throw new Error('远程模型服务必须使用 HTTPS');
   if (!value.model.trim() || value.model.length > 200 || value.api_key.length > 2000)
     throw new Error('请输入有效的模型名称和密钥');
+  const wireApi = value.wire_api ?? 'chat';
+  const effort = value.reasoning_effort ?? '';
+  if (!['chat', 'responses'].includes(wireApi) || !['', 'low', 'medium', 'high'].includes(effort))
+    throw new Error('接口类型或推理强度无效');
   if (
     !Number.isInteger(value.max_tokens) ||
     value.max_tokens < 512 ||
@@ -65,6 +77,8 @@ function validateSettings(value) {
     api_key: value.api_key,
     max_tokens: value.max_tokens,
     token_budget: value.token_budget,
+    wire_api: wireApi,
+    reasoning_effort: effort,
   };
 }
 
@@ -242,7 +256,7 @@ app.whenReady().then(async () => {
     resizable: false,
     maximizable: false,
     minimizable: false,
-    alwaysOnTop: true,
+    alwaysOnTop: false,
     skipTaskbar: true,
     backgroundColor: '#ffffff',
     title: '协议审查助手',

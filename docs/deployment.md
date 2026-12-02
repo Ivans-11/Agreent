@@ -24,7 +24,8 @@ npm run dev
 文件、链接、文本和捕捉窗口均从悬浮菜单进入。结果先在入口旁预览，点击“展开”或结果条目可查看完整内容。隐藏面板不结束任务；后台审查完成会自动显示预览。右键入口选择“退出协议审查”可结束应用。窗口捕获列表排除应用自身的悬浮入口和审查面板。
 
 - 远程 API 使用 HTTPS；本地模型允许 localhost／127.0.0.1／::1 使用 HTTP。
-- 服务须支持 `/chat/completions`、工具调用及 JSON 参数；图片另需图像输入。连续不返回工具调用时程序停止并提示。
+- 服务须支持 `/chat/completions` 或 `/responses`、工具调用及 JSON 参数；在“接口类型”中选择。两种接口均使用流式请求，完整接收工具参数后才执行。图片另需图像输入。连续不返回工具调用时程序停止并提示。
+- Codex 配置中的 `wire_api = "responses"` 对应 Responses；`model_reasoning_effort = "high"` 对应高推理强度。不要把端点后缀填入基础地址。旧配置默认使用 Chat Completions，仍可保留原密钥。
 - 密钥留空可用于本机免密模型；同一地址下留空保留已有密钥。更换地址不会沿用原服务密钥。
 - 密钥使用 Electron safeStorage（Windows DPAPI、macOS Keychain）加密；系统安全存储不可用时仅在内存保留。
 - 默认每次输出最多 4000 token，每轮累计 60000 token、24 次模型响应、36 次工具调用、4 分钟。累计额度在请求返回后检查，可能被最后一笔请求超出，不是服务商硬性费用封顶。
@@ -39,6 +40,8 @@ npm run dev
 ```
 
 该命令确实发送材料到所配置服务，输出需人工核验，不自动标记“模型通过”。不要把密钥写进示例、截图或仓库。
+
+Responses 可额外设置 `AGREEMENT_WIRE_API=responses`，推理强度可设置 `AGREEMENT_REASONING_EFFORT=high`。Responses 输出上限包括推理消耗；若提示输出未完成，可提高单次输出上限或降低推理强度。
 
 ## 安装包
 

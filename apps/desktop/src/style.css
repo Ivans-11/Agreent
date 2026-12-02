@@ -16,6 +16,7 @@ body {
 }
 button,
 input,
+select,
 textarea {
   font: inherit;
 }
@@ -37,6 +38,7 @@ button:disabled {
   cursor: default;
 }
 input,
+select,
 textarea {
   width: 100%;
   border: 1px solid var(--line);
@@ -51,6 +53,7 @@ textarea {
   min-height: 62px;
 }
 input:focus,
+select:focus,
 textarea:focus {
   border-color: #729a84;
   box-shadow: 0 0 0 3px #2866530d;
@@ -498,7 +501,8 @@ mark {
   margin-top: 12px;
   font-size: 12px;
 }
-.modal input {
+.modal input,
+.modal select {
   margin-top: 4px;
 }
 .modal form > .primary {

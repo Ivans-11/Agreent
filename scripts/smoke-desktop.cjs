@@ -23,6 +23,14 @@ const { promisify } = require('node:util');
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!page || !launcher) throw new Error('悬浮入口或审查面板未启动');
+    const levels = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map((w) => ({
+        title: w.getTitle(),
+        top: w.isAlwaysOnTop(),
+      })),
+    );
+    assert.equal(levels.find((w) => w.title === '协议审查悬浮入口').top, true);
+    assert.equal(levels.find((w) => w.title !== '协议审查悬浮入口').top, false);
     await page.waitForFunction(() => !!window.agreement?.shell);
     await launcher.waitForLoadState();
     await fs.mkdir('test-results', { recursive: true });

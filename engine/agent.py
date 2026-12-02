@@ -93,7 +93,7 @@ class Agent:
                 missing_tool_calls += 1
                 if missing_tool_calls >= 3:
                     raise ProviderError(
-                        "模型连续未返回工具调用。请使用支持 Chat Completions 工具调用的模型，或更换模型配置。"
+                        "模型连续未返回工具调用。请使用支持工具调用的模型，并检查接口类型与模型配置。"
                     )
                 messages.append(
                     {

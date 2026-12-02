@@ -4,6 +4,8 @@
 
 React 负责输入、原文展示、结果和对话。Electron 主进程负责文件选择、窗口捕获、模型配置与系统安全存储。Python 引擎通过 stdin/stdout JSON 消息运行，不监听本地 HTTP 端口。
 
+模型接入由 `provider.py` 处理 HTTP，`model_stream.py` 接收 SSE 并拒绝未完成的工具调用，`response_protocol.py` 转换 Responses 的消息与工具格式。两种接口共用同一个 Agent 循环。Responses 使用 `store=false`，将服务返回的不透明推理项与工具结果一同传给后续请求，不依赖服务端会话保存，也不向界面展示推理项。
+
 桌面外壳由两个窗口组成：`launcher.html` 是 56×56 的悬浮入口，`index.html` 是可隐藏的审查面板。菜单展开时按屏幕边缘调整方向，面板在入口旁切换紧凑预览与完整视图。`floating.cjs` 管理窗口、拖动和有限的外壳 IPC；`floating-geometry.cjs` 负责坐标计算。入口只能控制外壳，材料、文件和模型相关 IPC 仍仅允许审查面板调用。
 
 隐藏面板不会卸载 React 或停止 Python，会话和任务继续保留。后台任务完成时显示预览但不抢占输入焦点。退出应用才结束进程与内存会话。两种视图共享同一份审查状态、处理流程和引用校验，不增加第二套 Agent。

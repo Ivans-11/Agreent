@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from urllib.parse import urlsplit
+from typing import Literal
 import httpx
 from pydantic import BaseModel, Field
 
@@ -11,6 +12,8 @@ class ModelConfig(BaseModel):
     base_url: str = Field(min_length=1, max_length=2000)
     model: str = Field(min_length=1, max_length=200)
     api_key: str = Field(default="", max_length=2000)
+    wire_api: Literal["chat", "responses"] = "chat"
+    reasoning_effort: Literal["", "low", "medium", "high"] = ""
     max_tokens: int = Field(default=4000, ge=512, le=8000)
     token_budget: int = Field(default=60000, ge=8000, le=200000)
 
@@ -24,7 +27,8 @@ class ModelConfig(BaseModel):
             p.scheme == "http" and p.hostname in {"localhost", "127.0.0.1", "::1"}
         ):
             raise ValueError("远程模型服务必须使用 HTTPS；本机服务可使用 HTTP。")
-        return self.base_url.rstrip("/") + "/chat/completions"
+        path = "/responses" if self.wire_api == "responses" else "/chat/completions"
+        return self.base_url.rstrip("/") + path
 
 
 class ProviderError(Exception):
@@ -52,6 +56,24 @@ class Provider:
         self.endpoint = config.endpoint()
 
     async def complete(self, messages, tools):
+        from .model_stream import read_stream
+        from .response_protocol import request_payload, parse_response
+
+        payload = (
+            request_payload(self.config, messages, tools)
+            if self.config.wire_api == "responses"
+            else {
+                "model": self.config.model,
+                "messages": messages,
+                "tools": tools,
+                "tool_choice": "auto",
+                "max_tokens": self.config.max_tokens,
+                "stream": True,
+                "stream_options": {"include_usage": True},
+            }
+        )
+        if self.config.wire_api == "chat" and self.config.reasoning_effort:
+            payload["reasoning_effort"] = self.config.reasoning_effort
         headers = (
             {"Authorization": f"Bearer {self.config.api_key}"}
             if self.config.api_key
@@ -62,17 +84,51 @@ class Provider:
         ) as client:
             for attempt in range(2):
                 try:
-                    response = await client.post(
-                        self.endpoint,
-                        headers=headers,
-                        json={
-                            "model": self.config.model,
-                            "messages": messages,
-                            "tools": tools,
-                            "tool_choice": "auto",
-                            "max_tokens": self.config.max_tokens,
-                        },
-                    )
+                    async with client.stream(
+                        "POST", self.endpoint, headers=headers, json=payload
+                    ) as response:
+                        if response.status_code in (429, 502, 503) and attempt == 0:
+                            await asyncio.sleep(1)
+                            continue
+                        if response.status_code != 200:
+                            messages_by_code = {
+                                400: "请求参数不被服务接受，请检查接口类型、模型名称和推理强度",
+                                401: "密钥无效或已过期",
+                                403: "没有模型访问权限",
+                                404: "API 路径或模型不存在",
+                                429: "请求限流或额度不足",
+                            }
+                            raise ProviderError(
+                                f"模型服务 HTTP {response.status_code}：{messages_by_code.get(response.status_code, '请求失败，请检查模型配置')}。"
+                            )
+                        if "text/event-stream" in response.headers.get(
+                            "content-type", ""
+                        ):
+                            return await read_stream(response, self.config.wire_api)
+                        # Some compatible servers ignore stream=true and return JSON.
+                        body = bytearray()
+                        async for chunk in response.aiter_bytes():
+                            body.extend(chunk)
+                            if len(body) > 8_000_000:
+                                raise ValueError("模型响应超过大小上限。")
+                        data = json.loads(body)
+                        if self.config.wire_api == "responses":
+                            return parse_response(data)
+                        choice = data["choices"][0]
+                        if choice.get("finish_reason") not in {
+                            None,
+                            "stop",
+                            "tool_calls",
+                        }:
+                            raise ValueError("模型输出未完成，请调整输出上限。")
+                        message = choice["message"]
+                        clean = {
+                            k: message[k]
+                            for k in ("role", "content", "tool_calls")
+                            if k in message
+                        }
+                        clean["role"] = "assistant"
+                        return clean, data.get("usage") or {}
                 except httpx.TimeoutException:
                     raise ProviderError(
                         "模型请求超时。已停止本次任务，可稍后重试。"
@@ -81,33 +137,9 @@ class Provider:
                     raise ProviderError(
                         "无法连接模型服务，请检查 API 地址、网络与证书。"
                     ) from None
-                if response.status_code in (429, 502, 503) and attempt == 0:
-                    await asyncio.sleep(1)
-                    continue
-                if response.status_code != 200:
-                    messages_by_code = {
-                        401: "密钥无效或已过期",
-                        403: "没有模型访问权限",
-                        404: "API 路径或模型不存在",
-                        429: "请求限流或额度不足",
-                    }
+                except (KeyError, IndexError, TypeError, json.JSONDecodeError):
                     raise ProviderError(
-                        f"模型服务 HTTP {response.status_code}：{messages_by_code.get(response.status_code, '请求失败，请检查模型配置')}。"
-                    )
-                try:
-                    data = response.json()
-                    message = data["choices"][0]["message"]
-                    if not isinstance(message, dict):
-                        raise ValueError()
-                    # Do not forward provider-specific reasoning or private fields back to the API.
-                    clean = {
-                        k: message[k]
-                        for k in ("role", "content", "tool_calls")
-                        if k in message
-                    }
-                    clean["role"] = "assistant"
-                    return clean, data.get("usage") or {}
-                except (ValueError, KeyError, IndexError, TypeError):
-                    raise ProviderError(
-                        "模型服务返回格式不兼容 Chat Completions。"
+                        "模型服务返回格式不兼容，请检查接口类型。"
                     ) from None
+                except ValueError as exc:
+                    raise ProviderError(str(exc)) from None

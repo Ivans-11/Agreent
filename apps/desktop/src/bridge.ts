@@ -2,6 +2,8 @@ import type { Settings } from '../../../contracts/types';
 
 export const api = window.agreement;
 export const defaults: Settings = {
+  wire_api: 'chat',
+  reasoning_effort: '',
   base_url: '',
   model: '',
   api_key: '',
