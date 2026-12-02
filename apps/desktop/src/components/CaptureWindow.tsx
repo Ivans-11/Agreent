@@ -104,6 +104,7 @@ export default function Capture({
         {permissions?.engine === false && (
           <div className="notice window-permission" role="status">
             <strong>当前版本尚未获得辅助功能权限</strong>
+            <p>读取窗口文字、点击协议入口和滚动需要此权限，请在系统设置中开启。</p>
             <p>
               若设置中已经开启，请移除旧的“协议审查助手”，重新添加“应用程序”中的当前版本，开启后退出并重新打开本应用。
             </p>
@@ -121,6 +122,29 @@ export default function Capture({
               </button>
               <button disabled={busy} onClick={refresh}>
                 重新检测
+              </button>
+            </div>
+          </div>
+        )}
+        {permissions?.platform === 'darwin' && permissions.screen_capture === false && (
+          <div className="notice window-permission">
+            <strong>截图需要屏幕录制权限</strong>
+            <p>
+              在系统设置“录屏与系统录音”中允许本应用读取屏幕。仅用于窗口截图，不录制声音，也不需要麦克风权限。只读取文字时可以暂不开启。
+            </p>
+            <div className="button-row">
+              <button
+                disabled={busy}
+                onClick={() =>
+                  api
+                    ?.openScreenRecordingSettings()
+                    .catch((error) => setMessage(errorMessage(error)))
+                }
+              >
+                打开录屏设置
+              </button>
+              <button disabled={busy} onClick={refresh}>
+                {permissions.engine === false ? '重新检测录屏权限' : '重新检测'}
               </button>
             </div>
           </div>

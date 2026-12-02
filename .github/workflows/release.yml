@@ -1,0 +1,61 @@
+name: Publish desktop release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Require a matching version tag
+        run: node scripts/release-artifacts.mjs check-tag
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      signed_mac: ${{ vars.MACOS_SIGNED_RELEASE == 'true' }}
+    secrets:
+      MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: release-assets
+          merge-multiple: true
+      - name: Check installers and create checksums and release notes
+        run: node scripts/release-artifacts.mjs prepare
+        env:
+          AGREEMENT_SIGN_MAC: ${{ vars.MACOS_SIGNED_RELEASE == 'true' && 'true' || 'false' }}
+      - name: Publish all installers together
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" release-assets/* \
+            --verify-tag --draft --prerelease --title "协议审查助手 $RELEASE_TAG（测试版）" \
+            --notes-file release-notes.md
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease

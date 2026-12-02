@@ -4,6 +4,8 @@
 node_modules/
 dist/
 release/
+release-assets/
+release-notes.md
 .venv/
 __pycache__/
 *.pyc

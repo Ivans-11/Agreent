@@ -154,6 +154,12 @@ function registerHandlers() {
       'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
     );
   });
+  handle('windows:screen-settings', async () => {
+    if (process.platform !== 'darwin') return;
+    await systemShell.openExternal(
+      'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+    );
+  });
   handle('windows:list', async () => {
     let choices;
     if (

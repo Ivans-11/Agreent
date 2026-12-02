@@ -1,6 +1,22 @@
 name: Validate and build desktop packages
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      signed_mac:
+        type: boolean
+        default: false
+    secrets:
+      MAC_CSC_LINK:
+        required: false
+      MAC_CSC_KEY_PASSWORD:
+        required: false
+      APPLE_ID:
+        required: false
+      APPLE_APP_SPECIFIC_PASSWORD:
+        required: false
+      APPLE_TEAM_ID:
+        required: false
   push:
     branches: [main]
   pull_request:
@@ -11,8 +27,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - runner: windows-2022
+            platform: win
+            arch: x64
+          - runner: macos-15
+            platform: mac
+            arch: arm64
+          - runner: macos-15-intel
+            platform: mac
+            arch: x64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,13 +47,50 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: node scripts/setup.mjs --package
+      - name: Install dependencies, test and build UI
+        run: node scripts/setup.mjs
+      - name: Check native build architecture
+        shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          node -e "if (process.arch !== process.env.EXPECTED_ARCH) process.exit(1)"
+          python -c "import os,platform; actual={'AMD64':'x64','x86_64':'x64','arm64':'arm64'}[platform.machine()]; assert actual == os.environ['EXPECTED_ARCH']"
+      - name: Check browser interface
+        run: |
+          npx playwright install chromium --only-shell
+          npx playwright test
+      - name: Package engine
+        run: npm run build:engine
+      - name: Package desktop
+        run: node scripts/package-desktop.mjs
+        env:
+          AGREEMENT_SIGN_MAC: ${{ inputs.signed_mac && runner.os == 'macOS' && 'true' || 'false' }}
+          CSC_LINK: ${{ inputs.signed_mac && runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ inputs.signed_mac && runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ inputs.signed_mac && runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ inputs.signed_mac && runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ inputs.signed_mac && runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
       - run: python scripts/smoke-packaged.py
+      - name: Verify macOS bundle
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          SIGNED_MAC: ${{ inputs.signed_mac && 'true' || 'false' }}
+        run: |
+          app=$(find release -maxdepth 2 -name '*.app' -type d -print -quit)
+          test -n "$app"
+          codesign --verify --deep --strict "$app"
+          if [ "$SIGNED_MAC" = true ]; then
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose "$app"
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: agreement-agent-${{ matrix.os }}
+          name: installers-${{ matrix.platform }}-${{ matrix.arch }}
           path: |
             release/*.exe
             release/*.dmg
             release/*.zip
           if-no-files-found: error
+          retention-days: 14

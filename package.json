@@ -65,6 +65,7 @@
       }
     ],
     "mac": {
+      "artifactName": "agreement-agent-${version}-mac-${arch}.${ext}",
       "identity": "-",
       "hardenedRuntime": false,
       "icon": "resources/icons/icon.icns",
@@ -86,8 +87,12 @@
       ]
     },
     "nsis": {
+      "artifactName": "agreement-agent-${version}-win-${arch}-setup.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
+    },
+    "portable": {
+      "artifactName": "agreement-agent-${version}-win-${arch}-portable.${ext}"
     },
     "linux": {
       "icon": "resources/icons/icon.png",

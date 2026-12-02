@@ -114,6 +114,7 @@ export interface Bridge {
   listWindows(): Promise<WindowChoice[]>;
   getWindowPermissions(): Promise<WindowPermissions>;
   openAccessibilitySettings(): Promise<void>;
+  openScreenRecordingSettings(): Promise<void>;
   captureWindow(id: string): Promise<{ data: string; name: string }>;
   bindWindow(
     id: string,

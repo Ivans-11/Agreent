@@ -47,10 +47,13 @@ async function setup(page, options = {}) {
         platform: 'darwin',
         application: !options.permissionDenied,
         engine: !options.permissionDenied,
-        screen_capture: true,
+        screen_capture: !options.screenDenied,
       }),
       openAccessibilitySettings: async () => {
         window.calls.push({ method: 'settings' });
+      },
+      openScreenRecordingSettings: async () => {
+        window.calls.push({ method: 'screen-settings' });
       },
       listWindows: async () => [
         { id: 'window:7:0', name: '协议测试窗口', thumbnail: options.thumbnail || '' },
@@ -150,6 +153,19 @@ test('actual native permission denial is shown before starting, with settings an
   expect(
     await page.evaluate(() => window.calls.some((c) => ['bind', 'review'].includes(c.method))),
   ).toBe(false);
+});
+
+test('screen permission guidance keeps text-only review available', async ({ page }) => {
+  await setup(page, { screenDenied: true });
+  await expect(page.getByText('截图需要屏幕录制权限', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '打开录屏设置' }).click();
+  expect(await page.evaluate(() => window.calls.some((c) => c.method === 'screen-settings'))).toBe(
+    true,
+  );
+  await page.getByRole('button', { name: '允许并开始审查' }).click();
+  const bind = await page.evaluate(() => window.calls.find((c) => c.method === 'bind'));
+  expect(bind.args[3]).toBe(false);
+  await expect(page.getByText('通过哪个渠道购买？', { exact: true })).toBeVisible();
 });
 
 test('model failure keeps bound material and question for retry', async ({ page }) => {

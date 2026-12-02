@@ -2,6 +2,24 @@
 
 Windows / macOS 桌面工具：提交文字、文件、链接，或选定窗口，由一个 Agent 读取材料、整理正文、解释条款并按需追问。当前为开发版。
 
+## 下载安装
+
+在本仓库的 **Releases** 中选择对应系统的测试版附件：
+
+| 系统 | 文件 |
+| --- | --- |
+| Windows x64 | `win-x64-setup.exe` 安装版；`win-x64-portable.exe` 便携版 |
+| Apple Silicon Mac | `mac-arm64.dmg`，打开后将应用拖入“应用程序” |
+| Intel Mac | `mac-x64.dmg`，打开后将应用拖入“应用程序” |
+
+安装包包含运行环境，无需安装 Python、Node 或浏览器。首次使用需要自行填写模型服务、模型名及密钥，不提供共享密钥或模型额度。支持工具调用的模型才能完成审查，截图另需视觉能力。
+
+当前测试包没有 Windows 代码签名，Mac 默认只有本地签名、没有 Apple 公证，系统可能拦截或提醒。仅在确认来源后，按系统提供的“仍要打开”等选项操作；不要关闭系统安全保护。如果系统不允许打开，请等待正式签名版本。发布页附有 SHA-256 校验清单。
+
+文件、文本和链接审查不需要系统辅助功能或录屏权限。Mac 的窗口文字读取和点击／滚动需要“辅助功能”；截图需要“录屏与系统录音”中的屏幕权限。应用只截取选定窗口画面，不录制声音、不请求麦克风。窗口选择页提供设置入口和重新检测，授权后按系统提示重启应用。安装包不能自动授予这些权限。
+
+材料会发送到你配置的模型服务。当前会话不跨应用重启保存；失败任务重试会重新启动分析，尚不支持从失败的工具步骤续跑。
+
 ## 开发运行
 
 Node.js 24 LTS、Python 3.12 推荐。在本目录运行：
@@ -30,6 +48,35 @@ node scripts/setup.mjs --package
 ```
 
 自动化测试使用人工材料和固定模型响应检查工程行为，不代表模型分析质量。Windows 实机兼容性和公开分发签名尚未验证。
+
+## GitHub Actions 发布
+
+推送主分支或提交 PR 会测试并生成三个架构的构建产物。版本发布使用 `release.yml`：标签必须是 `v` 加 `package.json` 的版本，例如 `v0.1.0`。三个平台全部构建成功后上传 6 个安装包／压缩包和 `SHA256SUMS.txt`，全部上传成功才将草稿公开为预发布 Release。只在最终上传任务授予仓库写权限。
+
+```bash
+# 需要更改版本时，先运行 npm version 0.1.1 --no-git-tag-version 并提交两个 package 文件
+git tag v0.1.0
+git push origin main
+git push origin v0.1.0
+```
+
+首次发布前，在 GitHub 仓库启用 Actions。默认不需要证书或额外 Secrets；工作流使用 GitHub 自带的临时令牌上传。手动重跑发布时选择对应标签；若该标签的 Release 已存在，流程会拒绝覆盖，请发布新版本。CI 构建不会安装到你的电脑，也不能证明终端用户的系统权限已经授予。
+
+### 可选的 Mac 正式签名与公证
+
+有 Apple Developer Program 账号后，创建 **Developer ID Application** 证书，将证书和私钥导出为带密码的 `.p12`。在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 配置：
+
+| Secrets 名称 | 内容 |
+| --- | --- |
+| `MAC_CSC_LINK` | `.p12` 文件的 Base64 内容 |
+| `MAC_CSC_KEY_PASSWORD` | 导出 `.p12` 时设置的密码 |
+| `APPLE_ID` | 用于公证的 Apple 账号 |
+| `APPLE_APP_SPECIFIC_PASSWORD` | Apple 账号生成的 App 专用密码，不是登录密码 |
+| `APPLE_TEAM_ID` | 开发者团队 ID |
+
+然后设置仓库 **Variable** `MACOS_SIGNED_RELEASE=true`。工作流启用 Developer ID 签名、hardened runtime 和公证，并验证签名、公证票据及 Gatekeeper；缺少凭据或公证失败会阻止发布，不自动降级。私钥和密码只放 Secrets，不提交证书文件。首次证书发布仍需验证真实机器运行及升级授权。
+
+未开启这个 Variable 时仍生成本地签名的 Mac 测试包，PR 构建不读取签名凭据。签名和公证不会免除用户授权；稳定的开发者签名有助于保持应用身份，但不能承诺升级永不需要重新授权。Windows 签名尚未接入；所有 Release 暂保留预发布标记。
 
 ## 源码
 
