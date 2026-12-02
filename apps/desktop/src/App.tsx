@@ -9,6 +9,9 @@ import { reportMarkdown } from './report';
 import MaterialPanel from './components/MaterialPanel';
 import ReviewPreview from './components/ReviewPreview';
 import Icon from './components/Icon';
+import ToolRail from './components/ToolRail';
+import ReviewComposer from './components/ReviewComposer';
+import ReviewStart from './components/ReviewStart';
 import './floating.css';
 
 export default function App() {
@@ -176,6 +179,7 @@ export default function App() {
   function showCitation(c: Citation) {
     setSelected(c.source_id);
     setHighlight(c);
+    setInputVisible(false);
     expand(true);
   }
   function expand(value: boolean) {
@@ -188,222 +192,171 @@ export default function App() {
     setShellAction(action);
   }
 
+  const phaseLabel = busy
+    ? '处理中'
+    : error
+      ? '处理出错'
+      : result?.question
+        ? '待补充'
+        : result
+          ? '审查完成'
+          : sources.length
+            ? '待审查'
+            : '等待材料';
+
   return (
     <div
-      className={`app-shell floating-panel ${expanded ? 'expanded' : 'compact'} ${inputVisible ? 'show-input' : ''} ${result ? 'has-result' : ''}`}
+      className={`app-shell floating-panel ${expanded ? 'expanded' : 'compact'} ${inputVisible ? 'show-input' : ''}`}
     >
-      <header>
-        <div className="brand">
-          <img
-            className="brand-mark"
-            src={new URL('../assets/brand.svg', import.meta.url).href}
-            alt=""
-            draggable={false}
-          />
+      <ToolRail
+        busy={busy}
+        canClear={!!sources.length}
+        onInput={inputAction}
+        onSettings={() => setSettingsOpen(true)}
+        onClear={() =>
+          perform(async () => {
+            await request('clear');
+            setSources([]);
+            setResult(null);
+            setConversation([]);
+            setConsent(false);
+            setSelected('');
+            setHighlight(null);
+            setQuestion('');
+            setInputVisible(false);
+          }, '清理会话')
+        }
+      />
+      <div className="panel-body">
+        <header className="panel-header">
           <h1>协议审查</h1>
-        </div>
-        <div className="header-actions">
-          <button
-            aria-label="模型设置"
-            title="模型设置"
-            disabled={busy}
-            onClick={() => setSettingsOpen(true)}
-          >
-            <Icon name="settings" size={17} />
+          <span className="panel-phase" data-busy={busy} data-error={!!error}>
+            <i />
+            {phaseLabel}
+          </span>
+          <div className="header-actions">
+            <button
+              aria-label={expanded ? '收起' : '展开'}
+              title={expanded ? '收起' : '展开'}
+              onClick={() => expand(!expanded)}
+            >
+              <Icon name={expanded ? 'collapse' : 'expand'} size={17} />
+            </button>
+            <button aria-label="隐藏" title="隐藏（Esc）" onClick={() => api?.shell?.hide()}>
+              <Icon name="close" size={17} />
+            </button>
+          </div>
+        </header>
+        <div className="panel-navigation" role="group" aria-label="工作区视图">
+          <button aria-pressed={!inputVisible} onClick={() => setInputVisible(false)}>
+            审查
           </button>
-          <button
-            aria-label="清空会话"
-            title="清空会话"
-            disabled={busy || !sources.length}
-            onClick={() =>
-              perform(async () => {
-                await request('clear');
-                setSources([]);
-                setResult(null);
-                setConversation([]);
-                setConsent(false);
-                setSelected('');
-              }, '清理会话')
-            }
-          >
-            <Icon name="trash" size={17} />
+          <button aria-pressed={inputVisible} onClick={() => setInputVisible(true)}>
+            材料 <span>{sources.length}</span>
           </button>
-          <button
-            className="panel-control"
-            aria-label={expanded ? '收起' : '展开'}
-            title={expanded ? '收起' : '展开'}
-            onClick={() => expand(!expanded)}
-          >
-            <Icon name={expanded ? 'collapse' : 'expand'} size={17} />
-          </button>
-          <button
-            className="panel-control"
-            aria-label="隐藏"
-            title="隐藏（Esc）"
-            onClick={() => api?.shell?.hide()}
-          >
-            <Icon name="close" size={17} />
-          </button>
+          {expanded && <span className="split-label">结果与原文对照</span>}
         </div>
-      </header>
-      <div className="floating-toolbar">
-        <button disabled={busy} onClick={() => inputAction('file')}>
-          <Icon name="file" size={15} />
-          文件
-        </button>
-        <button disabled={busy} onClick={() => inputAction('url')}>
-          <Icon name="url" size={15} />
-          链接
-        </button>
-        <button disabled={busy} onClick={() => inputAction('text')}>
-          <Icon name="text" size={15} />
-          文本
-        </button>
-        <button disabled={busy} onClick={() => inputAction('capture')}>
-          <Icon name="capture" size={15} />
-          窗口
-        </button>
-        <span className="model-status" title={modelLabel}>
-          {modelLabel}
-        </span>
-      </div>
-      {!api && (
-        <div className="banner">
-          当前为浏览器界面预览。请运行桌面应用以使用文件、窗口与模型功能。
-        </div>
-      )}
-      {error && (
-        <div className="error-banner" role="alert">
-          <span>{error}</span>
-          <button onClick={() => setError('')}>关闭</button>
-        </div>
-      )}
-      <main>
-        {!expanded && inputVisible && (
-          <div className="input-back">
-            <button onClick={() => setInputVisible(false)}>返回审查</button>
+        {!api && (
+          <div className="banner">
+            当前为浏览器界面预览。请运行桌面应用以使用文件、窗口与模型功能。
           </div>
         )}
-        <MaterialPanel
-          sources={sources}
-          selected={selected}
-          busy={busy}
-          onText={addInput}
-          onFiles={addFiles}
-          onPdf={(pages) =>
-            importMaterials(async (id) => {
-              if (!api) throw new Error('请在桌面应用中选择文件。');
-              return api.pickPdfPages(pages, id);
-            }, '正在转换所选 PDF 页面')
-          }
-          onCapture={() => setCaptureOpen(true)}
-          onSelect={(id) => {
-            setSelected(id);
-            setHighlight(null);
-            expand(true);
-          }}
-          onRemove={removeSource}
-          action={shellAction}
-          onActionHandled={() => setShellAction(null)}
-        />
-
-        <section className="workspace">
-          {!expanded && sources.length > 0 && (
-            <div className="compact-materials">
-              <span>
-                {sources.length} 份材料 · {sources[sources.length - 1].title}
-              </span>
-              <button onClick={() => setInputVisible(!inputVisible)}>
-                {inputVisible ? '返回审查' : '管理材料'}
-              </button>
-            </div>
-          )}
-          <div className="review-heading">
-            <h2>审查</h2>
+        {error && (
+          <div className="error-banner" role="alert">
+            <span>{error}</span>
+            <button onClick={() => setError('')}>关闭</button>
           </div>
-          <div className="question-box">
-            <label htmlFor="question">
-              你的用途或关注点 <span className="muted">（可选）</span>
-            </label>
-            <textarea
-              id="question"
-              rows={2}
-              value={question}
-              disabled={busy}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder={
-                result?.question
-                  ? '补充相关情况，继续审查…'
-                  : '例如：取消自动续费后，剩余会员还能用吗？'
-              }
-            />
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={consent}
-                disabled={busy}
-                onChange={(e) => setConsent(e.target.checked)}
-              />
-              同意将本次材料与问题发送给上方配置的模型服务
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={related}
-                disabled={busy}
-                onChange={(e) => setRelated(e.target.checked)}
-              />
-              允许按需读取材料中的关联协议链接
-            </label>
-            <div className="section-head">
-              <span className="small muted">
-                {busy ? progress : '仅提供提示和建议，由你决定是否接受。'}
-              </span>
+        )}
+        <main>
+          <MaterialPanel
+            sources={sources}
+            selected={selected}
+            busy={busy}
+            onText={addInput}
+            onFiles={addFiles}
+            onPdf={(pages) =>
+              importMaterials(async (id) => {
+                if (!api) throw new Error('请在桌面应用中选择文件。');
+                return api.pickPdfPages(pages, id);
+              }, '正在转换所选 PDF 页面')
+            }
+            onCapture={() => setCaptureOpen(true)}
+            onSelect={(id) => {
+              setSelected(id);
+              setHighlight(null);
+              setInputVisible(false);
+              expand(true);
+            }}
+            onRemove={removeSource}
+            action={shellAction}
+            onActionHandled={() => setShellAction(null)}
+          />
+          <section className="review-pane">
+            <div className="workspace">
+              {sources.length > 0 && (
+                <div className="source-context">
+                  <Icon name="file" size={14} />
+                  <span title={currentSource?.title || sources[0].title}>
+                    {currentSource?.title || sources[0].title}
+                  </span>
+                  <button onClick={() => setInputVisible(true)}>
+                    {sources.length} 份材料
+                    <Icon name="chevron" size={12} />
+                  </button>
+                </div>
+              )}
               {busy ? (
-                <button
-                  className="stop"
-                  disabled={!task.current}
-                  onClick={() =>
-                    request('cancel', { request_id: task.current }).catch((e) =>
-                      setError(errorMessage(e)),
-                    )
-                  }
-                >
-                  停止任务
-                </button>
+                <div className="review-progress" role="status">
+                  <span className="progress-track" />
+                  <h2>{progress || '正在处理'}</h2>
+                  <p>可以隐藏面板，完成后会显示预览。</p>
+                  {tokens > 0 && (
+                    <span className="small muted">本轮累计 {tokens.toLocaleString()} tokens</span>
+                  )}
+                </div>
+              ) : !result ? (
+                <ReviewStart sources={sources} onInput={inputAction} onFiles={addFiles} />
+              ) : !expanded ? (
+                <ReviewPreview result={result} onExpand={() => expand(true)} />
               ) : (
-                <button className="primary" disabled={!sources.length || !consent} onClick={review}>
-                  {conversation.length ? '继续审查' : '开始审查'}
-                  <Icon name="arrow" size={16} />
-                </button>
+                <ReviewResults
+                  result={result}
+                  busy={false}
+                  conversation={conversation}
+                  onCitation={showCitation}
+                  onExport={() =>
+                    api
+                      ?.exportReport(reportMarkdown(result, sources, modelLabel))
+                      .catch((e) => setError(errorMessage(e)))
+                  }
+                />
               )}
             </div>
-            {busy && (
-              <div className="activity" role="status">
-                <span />{' '}
-                {tokens ? `本轮累计 ${tokens.toLocaleString()} tokens` : '正在处理，可随时停止'}
-              </div>
+            {sources.length > 0 && (
+              <ReviewComposer
+                question={question}
+                onQuestion={setQuestion}
+                consent={consent}
+                onConsent={setConsent}
+                related={related}
+                onRelated={setRelated}
+                modelLabel={modelLabel}
+                busy={busy}
+                canCancel={!!task.current}
+                result={result}
+                hasHistory={!!conversation.length}
+                onReview={review}
+                onCancel={() =>
+                  request('cancel', { request_id: task.current }).catch((e) =>
+                    setError(errorMessage(e)),
+                  )
+                }
+              />
             )}
-          </div>
-          {!expanded ? (
-            <ReviewPreview result={result} busy={busy} onExpand={() => expand(true)} />
-          ) : (
-            <ReviewResults
-              result={result}
-              busy={busy}
-              conversation={conversation}
-              onCitation={showCitation}
-              onExport={() =>
-                api
-                  ?.exportReport(reportMarkdown(result, sources, modelLabel))
-                  .catch((e) => setError(errorMessage(e)))
-              }
-            />
-          )}
-        </section>
-
-        <SourcePreview currentSource={currentSource} highlight={highlight} />
-      </main>
+          </section>
+          <SourcePreview currentSource={currentSource} highlight={highlight} />
+        </main>
+      </div>
       {settingsOpen && (
         <SettingsPanel
           close={() => setSettingsOpen(false)}

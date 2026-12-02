@@ -7,6 +7,11 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
   page,
 }) => {
   // Scripted model endpoint tests orchestration, never real model accuracy.
+  const clauses = [
+    '取消自动续费后，已经支付的会员权益在剩余有效期内仍然有效。',
+    '系统将在到期前24小时尝试扣款，请至少提前24小时关闭自动续费。',
+    '除法律另有规定或服务方原因外，已经生效的会员费用不予退还。',
+  ];
   const provider = createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
@@ -30,9 +35,27 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
                 {
                   source_id: material.id,
                   block_id: 'b1',
-                  quote: JSON.parse(read.content).blocks[0].text,
+                  quote: clauses[0],
                 },
               ],
+            },
+            {
+              category: '收费与退款',
+              level: '需重点关注',
+              title: '关闭续费需要预留时间',
+              explanation: '扣款可能在到期前发生，等到到期当天再取消可能来不及。',
+              conditions: '已开启自动续费。',
+              suggestion: '至少提前24小时关闭，并检查取消状态。',
+              citations: [{ source_id: material.id, block_id: 'b1', quote: clauses[1] }],
+            },
+            {
+              category: '收费与退款',
+              level: '需要确认',
+              title: '退款存在条件限制',
+              explanation: '条款约定生效后的费用原则上不退，同时保留法律规定和服务方原因的例外。',
+              conditions: '会员已生效。',
+              suggestion: '如涉及误扣费或服务问题，先向平台确认适用例外。',
+              citations: [{ source_id: material.id, block_id: 'b1', quote: clauses[2] }],
             },
           ],
           uncertainties: [],
@@ -100,29 +123,53 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   try {
+    await page.setViewportSize({ width: 500, height: 700 });
     await page.goto('/');
     await page.screenshot({ path: 'test-results/desktop-empty.png', fullPage: true });
-    const text = '取消自动续费后，已经支付的会员权益在剩余有效期内仍然有效。';
+    const text = clauses.join('');
     await page.getByRole('button', { name: '文本', exact: true }).click();
+    await expect(page.getByRole('button', { name: '材料 0', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await page.getByLabel('协议正文').fill(text);
+    await page.getByRole('button', { name: '审查', exact: true }).click();
+    await page.getByRole('button', { name: '材料 0', exact: true }).click();
+    await expect(page.getByLabel('协议正文')).toHaveValue(text);
+    await page.screenshot({ path: 'test-results/panel-materials.png', animations: 'disabled' });
     await page.getByRole('button', { name: '添加文字', exact: true }).click();
     await expect(page.locator('.source-item')).toHaveCount(1);
-    await page.getByLabel('同意将本次材料与问题发送给上方配置的模型服务').check();
+    await page.getByLabel('同意将本次材料与问题发送给上述模型服务').check();
     await page.getByLabel('你的用途或关注点').fill('取消续费之后还能使用吗？');
     await page.getByRole('button', { name: '开始审查', exact: true }).click();
     await expect(page.getByRole('button', { name: '查看全部', exact: true })).toBeVisible();
-    await page.setViewportSize({ width: 460, height: 640 });
+    await expect(page.getByRole('button', { name: '继续审查', exact: true })).toBeInViewport();
+    await expect(page.getByRole('button', { name: '发送与读取设置', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await page.getByRole('button', { name: '发送与读取设置', exact: true }).click();
+    await expect(page.getByLabel('同意将本次材料与问题发送给上述模型服务')).toBeChecked();
+    await page.getByRole('button', { name: '发送与读取设置', exact: true }).click();
     await page.screenshot({ path: 'test-results/floating-preview.png', animations: 'disabled' });
     await page.getByRole('button', { name: '查看全部', exact: true }).click();
     await page.setViewportSize({ width: 1120, height: 780 });
     await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toBeVisible();
-    await page.getByRole('button', { name: '原文依据 1 ↗' }).click();
-    await expect(page.locator('mark')).toHaveText(text);
+    const composerBefore = await page.locator('.review-composer').boundingBox();
+    await page
+      .getByRole('heading', { name: '退款存在条件限制', exact: true })
+      .scrollIntoViewIfNeeded();
+    const composerAfter = await page.locator('.review-composer').boundingBox();
+    expect(composerAfter.y).toBeCloseTo(composerBefore.y, 0);
+    await expect(page.getByRole('button', { name: '继续审查', exact: true })).toBeInViewport();
+    await page.getByRole('button', { name: '原文依据 1 ↗' }).first().click();
+    await expect(page.locator('mark')).toHaveText(clauses[0]);
     await page.getByLabel('你的用途或关注点').fill('请结合剩余有效期再解释一次。');
     await page.getByRole('button', { name: '继续审查', exact: true }).click();
     await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toBeVisible();
     await page.getByRole('button', { name: '导出记录', exact: true }).click();
-    await expect.poll(() => exported).toContain(text);
+    await expect.poll(() => exported).toContain(clauses[0]);
+    expect(exported).toContain(clauses[2]);
     await page.getByRole('button', { name: '收起', exact: true }).click();
     await expect(page.getByRole('button', { name: '查看全部', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '查看全部', exact: true }).click();
@@ -133,7 +180,8 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     });
     await page.getByRole('button', { name: '清空会话', exact: true }).click();
     await expect(page.locator('.source-item')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '开始审查', exact: true })).toBeDisabled();
+    await expect(page.getByRole('heading', { name: '添加一份协议', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '开始审查', exact: true })).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     engine.stop();

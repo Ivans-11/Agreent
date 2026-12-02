@@ -25,7 +25,7 @@ export default function ReviewResults({ result, busy, conversation, onCitation, 
         <div className="followup">
           <span className="eyebrow">需要你补充</span>
           <h3>{result.question}</h3>
-          <p className="muted">在上方输入相关情况后继续。</p>
+          <p className="muted">在下方输入相关情况后继续。</p>
         </div>
       )}
       {result?.review && (

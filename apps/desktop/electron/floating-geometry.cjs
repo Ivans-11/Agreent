@@ -26,8 +26,8 @@ function launcherBounds(anchor, area, open) {
 }
 
 function panelBounds(anchor, area, expanded) {
-  const width = Math.min(expanded ? 1120 : 460, area.width - 24);
-  const height = Math.min(expanded ? 780 : 640, area.height - 24);
+  const width = Math.min(expanded ? 1120 : 500, area.width - 24);
+  const height = Math.min(expanded ? 780 : 700, area.height - 24);
   const right = anchor.x + HANDLE + 10;
   const x = right + width <= area.x + area.width ? right : anchor.x - width - 10;
   return {

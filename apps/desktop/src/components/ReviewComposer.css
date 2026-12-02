@@ -1,0 +1,120 @@
+.review-composer {
+  flex-shrink: 0;
+  padding: 12px 14px 10px;
+  border-top: 1px solid #e2e8dc;
+  background: #f0f3eb;
+  max-height: 60%;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.composer-editor {
+  background: #fcfdfb;
+  border: 1px solid #d6dfce;
+  border-radius: 12px;
+  padding: 11px 12px 8px;
+  box-shadow: 0 2px 5px #263f2510;
+}
+.composer-editor:focus-within {
+  border-color: #92a581;
+  box-shadow: 0 0 0 2px #8fa37812;
+}
+.composer-editor > label {
+  font-size: 10px;
+  color: #66755b;
+}
+.composer-editor > label span {
+  color: #a3ab9b;
+}
+.composer-editor textarea {
+  display: block;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 7px 0;
+  resize: none;
+  min-height: 48px;
+  height: 48px;
+  font-size: 12px;
+  line-height: 1.6;
+  box-shadow: none;
+}
+.composer-editor textarea::placeholder {
+  color: #9aa392;
+}
+.composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+.composer-actions .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  font-size: 11px;
+  border-radius: 7px;
+  box-shadow: none;
+  background: #304d39;
+  border-color: #304d39;
+}
+.composer-actions .primary:hover:not(:disabled) {
+  background: #213b2a;
+  border-color: #213b2a;
+}
+.permission-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #869278;
+  font-size: 9px;
+}
+.permission-toggle:hover:not(:disabled) {
+  background: transparent;
+  color: #53684a;
+}
+.permission-dot {
+  width: 4px;
+  height: 4px;
+  background: #c6b173;
+  border-radius: 50%;
+}
+.permission-dot[data-enabled='true'] {
+  background: #83a16d;
+}
+.review-permissions {
+  padding: 10px 4px 1px;
+}
+.model-destination {
+  font-size: 10px;
+  color: #758267;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 6px;
+}
+.model-destination span {
+  color: #98a18e;
+  margin-right: 6px;
+}
+.review-permissions .check {
+  font-size: 10px;
+  color: #727d66;
+  margin-top: 5px;
+  line-height: 1.5;
+}
+.review-permissions .check input {
+  width: 12px;
+  height: 12px;
+  margin-top: 1px;
+}
+.composer-note {
+  font-size: 9px;
+  color: #8f9b82;
+  margin-top: 7px;
+  text-align: center;
+}

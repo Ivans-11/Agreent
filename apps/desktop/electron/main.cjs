@@ -230,8 +230,8 @@ app.whenReady().then(async () => {
   await loadSettings();
   window = new BrowserWindow({
     icon,
-    width: 460,
-    height: 640,
+    width: 500,
+    height: 700,
     frame: false,
     show: false,
     resizable: false,

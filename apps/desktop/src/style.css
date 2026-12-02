@@ -109,15 +109,6 @@ header {
   font-size: 12px;
   padding: 3px 10px;
 }
-.model-status {
-  color: #777;
-  font-size: 11px;
-  max-width: 340px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-right: 10px;
-}
 .muted {
   color: var(--muted);
 }
@@ -276,16 +267,9 @@ main {
   padding: 18px 24px;
   overflow: auto;
 }
-.review-heading {
-  margin-bottom: 16px;
-}
 .question-box {
   border-bottom: 1px solid var(--line);
   padding-bottom: 18px;
-}
-.question-box > label:first-child {
-  font-size: 12px;
-  margin-bottom: 6px;
 }
 .check {
   font-size: 11px;
@@ -302,20 +286,12 @@ main {
   accent-color: var(--accent);
   flex-shrink: 0;
 }
-.question-box > .section-head {
-  margin-top: 15px;
-}
 .question-box > .section-head > span {
   max-width: 66%;
   font-size: 10px;
 }
 .stop {
   color: #8b3027;
-}
-.activity {
-  font-size: 11px;
-  color: #777;
-  margin-top: 12px;
 }
 .results {
   padding-top: 20px;
@@ -584,9 +560,6 @@ mark {
   }
   .workspace {
     padding: 18px;
-  }
-  .model-status {
-    max-width: 180px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

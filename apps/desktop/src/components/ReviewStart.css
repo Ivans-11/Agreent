@@ -1,0 +1,126 @@
+.review-start {
+  padding: 15px 0 0;
+}
+.review-start h2 {
+  font-size: 22px;
+  letter-spacing: -0.04em;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #293c2e;
+}
+.review-start > p {
+  font-size: 11px;
+  color: #7f877a;
+  margin-top: 8px;
+}
+.file-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 155px;
+  margin-top: 25px;
+  border: 1px dashed #b7c6ac;
+  border-radius: 14px;
+  background: #f3f6ee;
+  white-space: normal;
+}
+.file-drop:hover:not(:disabled) {
+  background: #eaf0e2;
+  border-color: #829b74;
+}
+.file-stack {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 55px;
+  border-radius: 8px;
+  background: #fcfdf8;
+  border: 1px solid #d4dec9;
+  color: #53694a;
+  box-shadow: 4px 3px 0 #e3e9db;
+  margin-bottom: 15px;
+  transform: rotate(-5deg);
+}
+.file-drop strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+.file-drop > span:last-child {
+  font-size: 10px;
+  color: #939d88;
+  margin-top: 5px;
+}
+.start-alternatives {
+  display: flex;
+  flex-direction: column;
+  margin-top: 22px;
+}
+.start-alternatives button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 3px;
+  border: 0;
+  border-bottom: 1px solid #edf0e8;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+  text-align: left;
+  color: #506048;
+}
+.start-alternatives button > .icon:last-child {
+  margin-left: auto;
+  color: #a2ad98;
+}
+.start-alternatives button:hover {
+  background: #f3f6ee;
+  border-color: #e0e7d7;
+}
+.review-start > .start-note {
+  font-size: 10px;
+  margin-top: 22px;
+  color: #8a9481;
+  line-height: 1.8;
+}
+.review-ready {
+  padding: 12px 0 20px;
+}
+.ready-symbol {
+  color: #728763;
+  display: inline-block;
+  margin-bottom: 14px;
+}
+.review-ready h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.review-ready > p {
+  font-size: 11px;
+  color: #8b9482;
+  margin-top: 8px;
+}
+.ready-sources {
+  margin-top: 23px;
+}
+.ready-sources > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  padding: 11px 0;
+  border-top: 1px solid #e8ede2;
+  color: #596a4f;
+}
+.ready-sources span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ready-sources small {
+  color: #929e86;
+  font-size: 10px;
+  flex-shrink: 0;
+}

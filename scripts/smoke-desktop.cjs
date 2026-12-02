@@ -87,7 +87,7 @@ finally:
       .fill('取消续费后，剩余已购会员期限继续有效。');
     await page.getByRole('button', { name: '添加文字', exact: true }).click();
     await page.getByRole('button', { name: '展开', exact: true }).click();
-    await page.locator('.source-item').waitFor();
+    await page.locator('.original-content').waitFor();
     assert.match(await page.locator('.original-content').innerText(), /剩余已购会员期限继续有效/);
     await page.getByRole('button', { name: '模型设置', exact: true }).click();
     await page.getByRole('dialog').waitFor();
