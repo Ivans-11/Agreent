@@ -101,17 +101,20 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     await page.goto('/');
+    await page.setViewportSize({ width: 460, height: 640 });
     await page.screenshot({ path: 'test-results/desktop-empty.png', fullPage: true });
     const text = '取消自动续费后，已经支付的会员权益在剩余有效期内仍然有效。';
     await page.getByRole('button', { name: '文本', exact: true }).click();
+    await page.screenshot({ path: 'test-results/panel-text-entry.png', animations: 'disabled' });
     await page.getByLabel('协议正文').fill(text);
     await page.getByRole('button', { name: '添加文字', exact: true }).click();
     await expect(page.locator('.source-item')).toHaveCount(1);
-    await page.getByLabel('同意将本次材料与问题发送给上方配置的模型服务').check();
+    await page.getByLabel('同意将本次材料与问题发送给上述模型服务').check();
     await page.getByLabel('你的用途或关注点').fill('取消续费之后还能使用吗？');
     await page.getByRole('button', { name: '开始审查', exact: true }).click();
     await expect(page.getByRole('button', { name: '查看全部', exact: true })).toBeVisible();
     await page.setViewportSize({ width: 460, height: 640 });
+    await expect(page.getByRole('button', { name: '继续审查', exact: true })).toBeInViewport();
     await page.screenshot({ path: 'test-results/floating-preview.png', animations: 'disabled' });
     await page.getByRole('button', { name: '查看全部', exact: true }).click();
     await page.setViewportSize({ width: 1120, height: 780 });

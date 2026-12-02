@@ -32,13 +32,16 @@ export default function ReviewResults({ result, busy, conversation, onCitation, 
         <>
           <div className="summary">
             <div className="section-head">
-              <h3>审查结果</h3>
+              <h3 className="document-kicker">审查结果</h3>
               <button onClick={onExport}>导出记录</button>
             </div>
             <p>{result.review.summary}</p>
           </div>
           {result.review.findings.map((f, i) => (
             <article className="finding" key={i}>
+              <span className="finding-index" aria-hidden="true">
+                {String(i + 1).padStart(2, '0')}
+              </span>
               <div className="section-head">
                 <span
                   className={`level level-${f.level === '需重点关注' ? 'high' : f.level === '需要确认' ? 'check' : 'normal'}`}

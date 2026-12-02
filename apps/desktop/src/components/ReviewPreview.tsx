@@ -13,34 +13,23 @@ export default function ReviewPreview({
   if (busy)
     return (
       <div className="preview-empty">
-        <span className="empty-mark processing">
-          <Icon name="mark" size={24} />
-        </span>
+        <span className="processing-line" />
         <p>正在审查</p>
         <span>可以隐藏面板，完成后会显示预览。</span>
       </div>
     );
-  if (!result)
-    return (
-      <div className="preview-empty">
-        <span className="empty-mark">
-          <Icon name="mark" size={24} />
-        </span>
-        <p>等待审查</p>
-        <span>添加协议，查看与你有关的条款。</span>
-      </div>
-    );
+  if (!result) return null;
   return (
     <section className="review-preview" aria-live="polite">
       {result.question ? (
         <>
-          <h2>需要补充</h2>
-          <p>{result.question}</p>
+          <h2 className="document-kicker">需要补充</h2>
+          <p className="preview-summary">{result.question}</p>
         </>
       ) : (
         <>
           <div className="section-head">
-            <h2>审查结果</h2>
+            <h2 className="document-kicker">审查结果</h2>
             <button onClick={onExpand}>
               查看全部 <Icon name="arrow" size={14} />
             </button>
@@ -51,7 +40,7 @@ export default function ReviewPreview({
               <span className="finding-number">{String(i + 1).padStart(2, '0')}</span>
               <span className="finding-text">
                 <span className={finding.level === '需重点关注' ? 'level-high' : 'muted'}>
-                  {finding.level}
+                  {finding.level} · {finding.category}
                 </span>
                 <strong>{finding.title}</strong>
               </span>

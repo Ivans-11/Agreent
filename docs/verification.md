@@ -31,6 +31,8 @@
 
 ## 已执行
 
+面板阅读样式补充（2026-12-02）：参考与设计取舍见[面板设计依据](panel-design.md)。构建及 Linux／Mac 界面集成通过，覆盖提交、紧凑预览、展开、引用、追问、导出与清空；短结果场景下确认继续审查按钮在紧凑视口内。Mac 安装版原生交互检查通过。[预览截图](screenshots/panel-reader-preview.png)和[展开截图](screenshots/panel-reader-expanded.png)来自 Mac 浏览器集成，报告内容由测试服务生成；未验证真实模型质量。悬浮菜单和品牌图标保持原样。
+
 图标统一补充（2026-12-02）：应用安装图标、悬浮入口和标题标识共用 `brand.svg`。已生成并检查 PNG／ICNS／ICO；Mac 打包产物的 `CFBundleIconFile` 指向的文件与生成的 ICNS 字节一致。更新后的 Mac 安装版通过原生交互检查，Windows 图标已配置但未在 Windows 安装包中实测。
 
 | 检查 | 结果与范围 |
