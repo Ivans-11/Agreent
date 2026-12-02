@@ -247,7 +247,6 @@ export default function App() {
         </div>
       </header>
       <div className="floating-toolbar">
-        <span className="toolbar-label">添加</span>
         <button disabled={busy} onClick={() => inputAction('file')}>
           <Icon name="file" size={15} />
           文件
@@ -264,6 +263,9 @@ export default function App() {
           <Icon name="capture" size={15} />
           窗口
         </button>
+        <span className="model-status" title={modelLabel}>
+          {modelLabel}
+        </span>
       </div>
       {!api && (
         <div className="banner">
@@ -306,48 +308,19 @@ export default function App() {
         />
 
         <section className="workspace">
-          {sources.length > 0 && (
+          {!expanded && sources.length > 0 && (
             <div className="compact-materials">
-              <div className="material-heading">
-                <span className="document-kicker">本次材料 · {sources.length} 份</span>
-                <h2 title={sources[sources.length - 1].title}>
-                  {sources[sources.length - 1].title}
-                </h2>
-              </div>
-              {!expanded && (
-                <button onClick={() => setInputVisible(!inputVisible)}>
-                  {inputVisible ? '返回审查' : '管理材料'}
-                </button>
-              )}
+              <span>
+                {sources.length} 份材料 · {sources[sources.length - 1].title}
+              </span>
+              <button onClick={() => setInputVisible(!inputVisible)}>
+                {inputVisible ? '返回审查' : '管理材料'}
+              </button>
             </div>
           )}
-          {!result && !busy && (
-            <div className="review-heading">
-              <span className="document-kicker">协议审查</span>
-              <h2>{sources.length ? '准备好后，开始审查。' : '从一份协议开始。'}</h2>
-              <p>
-                {sources.length
-                  ? '可以先写下关注的问题，也可以直接审查。'
-                  : '添加文件、链接、文字，或捕捉正在查看的窗口。'}
-              </p>
-            </div>
-          )}
-          {(result || busy) &&
-            (!expanded ? (
-              <ReviewPreview result={result} busy={busy} onExpand={() => expand(true)} />
-            ) : (
-              <ReviewResults
-                result={result}
-                busy={busy}
-                conversation={conversation}
-                onCitation={showCitation}
-                onExport={() =>
-                  api
-                    ?.exportReport(reportMarkdown(result, sources, modelLabel))
-                    .catch((e) => setError(errorMessage(e)))
-                }
-              />
-            ))}
+          <div className="review-heading">
+            <h2>审查</h2>
+          </div>
           <div className="question-box">
             <label htmlFor="question">
               你的用途或关注点 <span className="muted">（可选）</span>
@@ -364,10 +337,6 @@ export default function App() {
                   : '例如：取消自动续费后，剩余会员还能用吗？'
               }
             />
-            <div className="service-destination" title={modelLabel}>
-              <span>发送至</span>
-              <span>{modelLabel}</span>
-            </div>
             <label className="check">
               <input
                 type="checkbox"
@@ -375,7 +344,7 @@ export default function App() {
                 disabled={busy}
                 onChange={(e) => setConsent(e.target.checked)}
               />
-              同意将本次材料与问题发送给上述模型服务
+              同意将本次材料与问题发送给上方配置的模型服务
             </label>
             <label className="check">
               <input
@@ -416,6 +385,21 @@ export default function App() {
               </div>
             )}
           </div>
+          {!expanded ? (
+            <ReviewPreview result={result} busy={busy} onExpand={() => expand(true)} />
+          ) : (
+            <ReviewResults
+              result={result}
+              busy={busy}
+              conversation={conversation}
+              onCitation={showCitation}
+              onExport={() =>
+                api
+                  ?.exportReport(reportMarkdown(result, sources, modelLabel))
+                  .catch((e) => setError(errorMessage(e)))
+              }
+            />
+          )}
         </section>
 
         <SourcePreview currentSource={currentSource} highlight={highlight} />
