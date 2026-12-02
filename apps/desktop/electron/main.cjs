@@ -225,8 +225,11 @@ function registerHandlers() {
 }
 
 app.whenReady().then(async () => {
+  const icon = path.join(root, 'resources/icons/icon.png');
+  if (process.platform === 'darwin') app.dock?.setIcon(icon);
   await loadSettings();
   window = new BrowserWindow({
+    icon,
     width: 460,
     height: 640,
     frame: false,

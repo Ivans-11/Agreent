@@ -114,7 +114,12 @@ function Launcher() {
           shell?.drag('end');
         }}
       >
-        <Icon name="mark" size={25} />
+        <img
+          className="brand-icon"
+          src={new URL('../assets/brand.svg', import.meta.url).href}
+          alt=""
+          draggable={false}
+        />
         {state.phase !== 'idle' && <span className="status-dot" />}
       </button>
     </div>

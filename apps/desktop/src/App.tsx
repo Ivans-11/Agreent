@@ -194,9 +194,12 @@ export default function App() {
     >
       <header>
         <div className="brand">
-          <span className="brand-mark">
-            <Icon name="mark" size={20} />
-          </span>
+          <img
+            className="brand-mark"
+            src={new URL('../assets/brand.svg', import.meta.url).href}
+            alt=""
+            draggable={false}
+          />
           <h1>协议审查</h1>
         </div>
         <div className="header-actions">
