@@ -5,12 +5,16 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   version:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      build_run_id: ${{ steps.reuse.outputs.run_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,8 +22,27 @@ jobs:
           node-version: '24'
       - name: Require a matching version tag
         run: node scripts/release-artifacts.mjs check-tag
+      - name: Find or wait for tested main packages
+        id: reuse
+        uses: actions/github-script@v7
+        env:
+          SIGNED_MAC: ${{ vars.MACOS_SIGNED_RELEASE == 'true' && 'true' || 'false' }}
+        with:
+          script: |
+            const { reusableBuild } = require('./scripts/reuse-build.cjs');
+            const { stdout } = await exec.getExecOutput('git', ['rev-parse', 'HEAD']);
+            const runId = await reusableBuild({
+              github, ...context.repo, sha: stdout.trim(),
+              signed: process.env.SIGNED_MAC === 'true', log: core.info,
+            });
+            core.setOutput('run_id', runId);
+            await core.summary.addRaw(runId
+              ? `Reusing installers from Actions run ${runId} for ${stdout.trim()}.`
+              : 'No reusable main packages; this release will build and test its own installers.'
+            ).write();
   build:
     needs: version
+    if: needs.version.outputs.build_run_id == ''
     uses: ./.github/workflows/build.yml
     with:
       signed_mac: ${{ vars.MACOS_SIGNED_RELEASE == 'true' }}
@@ -30,10 +53,12 @@ jobs:
       APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
   publish:
-    needs: build
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.version.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,9 +66,11 @@ jobs:
           node-version: '24'
       - uses: actions/download-artifact@v4
         with:
-          pattern: installers-*
+          pattern: installers-*-${{ vars.MACOS_SIGNED_RELEASE == 'true' && 'signed' || 'unsigned' }}
           path: release-assets
           merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.version.outputs.build_run_id || github.run_id }}
       - name: Check installers and create checksums and release notes
         run: node scripts/release-artifacts.mjs prepare
         env:
