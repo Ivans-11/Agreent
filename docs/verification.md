@@ -1,6 +1,16 @@
 # 验证记录
 
-日期：2026-12-02。开发环境为 Linux ARM64，Node.js 24、Python 3.14；另用独立 Python 3.12 环境验证共享核心。没有 Windows/macOS 真机，也未配置真实模型密钥。
+日期：2026-12-02。开发环境为 Linux ARM64，Node.js 24、Python 3.14；另用独立 Python 3.12 环境验证共享核心。随后通过 OrbStack 的宿主执行入口，在 macOS 26.3 ARM64 上完成原生部署验证。没有 Windows 真机，也未配置真实模型密钥。
+
+## macOS 原生部署补充
+
+- 环境：macOS 26.3 ARM64、Node.js 24.23.0、Python 3.12.16；平台依赖按锁文件安装。
+- Mac 上 26 项 Python 测试、Node→Python 进程通信测试及前端构建通过。
+- `scripts/smoke-desktop.cjs` 分别启动源码版 Electron 与打包后的 `.app`，检查真实 preload、Python 引擎、材料导入、原文展示、设置窗口及会话清空，均通过。
+- 打包后的引擎在源码目录外通过独立文件解析检查；生成 arm64 `.app` 并安装到 `/Applications/协议审查助手.app`。
+- 为避免 Mac 到 GitHub 下载缓慢，Electron 官方 arm64 压缩包经 SHA-256 校验后在本地解压，构建时通过 `--config.electronDist=node_modules/electron/dist` 复用。Chromium 复用同机已经下载的 Playwright 1255。
+- 应用未使用 Developer ID 签名／公证，当前用于本机试用，不能据此宣称已满足公开分发条件。
+- 屏幕录制权限尚未授予；本次没有读取其他应用窗口，窗口捕获／滚动和真实模型审查不在本次通过范围内。
 
 ## 已执行
 
@@ -32,7 +42,7 @@
 
 ## 留给目标环境的验证
 
-- Windows/macOS 安装包构建、签名、系统权限与原生窗口控件读取／滚动。
+- Windows 安装包构建；macOS 公开分发签名／公证；两平台系统权限与原生窗口控件读取／滚动。
 - 实际供应商、模型、费用，以及文本／图像工具调用兼容性。
 - 真实协议判断质量、用户试用和独立评测；现有自动化测试不能替代这些内容。
 - 当前是可部署开发版，不以本机共享核心通过测试宣称全平台正式发布。

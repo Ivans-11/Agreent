@@ -71,3 +71,5 @@ PyInstaller 打包本机 Python 引擎，再由 electron-builder 组装应用及
 7. 安装包在无开发环境的目标机上验证；可运行 `python scripts/smoke-packaged.py` 单独检查引擎。
 
 记录系统版本、架构、模型、测试窗口及失败情况。这些是目标机部署步骤，不代表已经完成的验证。
+
+原生桌面启动检查可运行 `node scripts/smoke-desktop.cjs`，它会打开并关闭应用，检查真实界面与引擎，不调用模型。设置 `AGREEMENT_DESKTOP_EXECUTABLE` 为打包应用内的可执行文件路径后，可用同一脚本检查安装版。检查时请先关闭正在使用的应用，以免与现有会话混用。
