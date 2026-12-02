@@ -140,7 +140,7 @@ def restore_agent(raw, sources, emit):
         raise ValueError("归档缺少可恢复的 Agent 上下文。")
     agent.messages[0] = {
         "role": "system",
-        "content": Path(__file__).with_name("guidance.md").read_text(),
+        "content": Path(__file__).with_name("guidance.md").read_text(encoding="utf-8"),
     }
     agent.messages.append(
         {

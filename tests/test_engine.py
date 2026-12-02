@@ -445,6 +445,10 @@ async def test_stdio_cancellation_during_actual_http_request():
                     return item
 
     try:
+        # Cold imports on CI can be slow; request/cancellation deadlines start
+        # only once the engine has announced that it is ready.
+        ready = json.loads(await asyncio.wait_for(proc.stdout.readline(), 30))
+        assert ready.get("event") == "ready", ready
         await send("add", "add_text", {"text": "已支付的会员期限继续有效。"})
         assert "result" in await response("add")
         await send(

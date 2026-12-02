@@ -19,6 +19,10 @@ if (signed) {
   config.mac.notarize = true;
   config.forceCodeSigning = true;
 } else {
+  // Actions supplies empty strings for absent secrets. electron-builder treats
+  // CSC_LINK="" as a certificate path, so unsigned builds must omit it entirely.
+  delete process.env.CSC_LINK;
+  delete process.env.CSC_KEY_PASSWORD;
   process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
   config.mac.notarize = false;
 }

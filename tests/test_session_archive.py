@@ -36,7 +36,7 @@ async def test_archive_restores_agent_sources_results_and_continuation(
 ):
     original, sent = server()
     material = tmp_path / "terms.md"
-    material.write_text("取消续费后，已购期限继续有效。")
+    material.write_text("取消续费后，已购期限继续有效。", encoding="utf-8")
     await invoke(original, "add_file", path=str(material))
     source = next(iter(original.sources.values()))
     source.window_target = {
@@ -84,6 +84,7 @@ async def test_archive_restores_agent_sources_results_and_continuation(
     material.unlink()  # Restore does not depend on the source path or OS process.
     imported, imported_sent = server()
     await invoke(imported, "load_session", path=str(archive))
+    assert "result" in imported_sent[-1], imported_sent[-1]
     loaded = imported_sent[-1]["result"]
     assert loaded["recoverable"] and loaded["view"]["question"] == "继续核查"
     restored = imported.sources[source.id]
@@ -148,6 +149,7 @@ async def test_adding_materials_after_restore_continues_same_agent(
     await invoke(current, "save_session", path=str(archive))
     current, sent = server()
     await invoke(current, "load_session", path=str(archive))
+    assert "result" in sent[-1], sent[-1]
     agent = current.last_agent
     messages = deepcopy(agent.messages)
     documents = deepcopy(agent.documents)
