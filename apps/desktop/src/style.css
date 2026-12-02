@@ -516,28 +516,6 @@ mark {
 .modal form > .small {
   margin-top: 12px;
 }
-.window-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-}
-.window-grid button {
-  padding: 7px;
-  min-width: 0;
-}
-.window-grid img {
-  width: 100%;
-  height: 135px;
-  object-fit: contain;
-  background: #f3f3f3;
-}
-.window-grid span {
-  display: block;
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .capture-image {
   position: relative;
   touch-action: none;

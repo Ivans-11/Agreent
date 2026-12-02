@@ -3,7 +3,7 @@ const { createServer } = require('node:http');
 const assert = require('node:assert/strict');
 const { EngineBridge } = require('../apps/desktop/electron/bridge.cjs');
 
-async function runWindowAgent(fixture, python, packagedEngine) {
+async function createWindowTestService() {
   let step = 0;
   const service = createServer(async (req, res) => {
     try {
@@ -83,6 +83,18 @@ async function runWindowAgent(fixture, python, packagedEngine) {
     }
   });
   await new Promise((resolve) => service.listen(0, '127.0.0.1', resolve));
+  return {
+    config: {
+      base_url: `http://127.0.0.1:${service.address().port}/v1`,
+      model: 'window-tool-test-service',
+    },
+    steps: () => step,
+    close: () => new Promise((resolve) => service.close(resolve)),
+  };
+}
+
+async function runWindowAgent(fixture, python, packagedEngine) {
+  const service = await createWindowTestService();
   const engine = new EngineBridge(
     packagedEngine || python,
     packagedEngine ? [] : ['-m', 'engine'],
@@ -99,19 +111,16 @@ async function runWindowAgent(fixture, python, packagedEngine) {
     const result = await engine.request('review', {
       consent: true,
       question: '打开用户协议，展开全文并滚动读取，检查取消续费后的权益。',
-      config: {
-        base_url: `http://127.0.0.1:${service.address().port}/v1`,
-        model: 'window-tool-test-service',
-      },
+      config: service.config,
     });
-    assert.equal(step, 6);
+    assert.equal(service.steps(), 6);
     assert.equal(result.status, 'completed');
     assert.notEqual(result.review.findings[0].citations[0].source_id, source.id);
-    return { model_responses: step, status: result.status, new_evidence_cited: true };
+    return { model_responses: service.steps(), status: result.status, new_evidence_cited: true };
   } finally {
     engine.stop();
-    await new Promise((resolve) => service.close(resolve));
+    await service.close();
   }
 }
 
-module.exports = { runWindowAgent };
+module.exports = { runWindowAgent, createWindowTestService };

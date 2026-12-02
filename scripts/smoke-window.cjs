@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { runWindowAgent } = require('./window-test-service.cjs');
+const { checkWindowStart } = require('./smoke-window-ui.cjs');
 
 (async () => {
   const app = await electron.launch({
@@ -25,9 +26,15 @@ const { runWindowAgent } = require('./window-test-service.cjs');
       window.focus();
       return { id: window.getMediaSourceId(), title: window.getTitle() };
     }, path.resolve('tests/fixtures/window-reader.html'));
-    const page = app.windows().find((p) => p.url().endsWith('window-reader.html'));
+    let page, panel;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      page = app.windows().find((p) => p.url().endsWith('window-reader.html'));
+      panel = app.windows().find((p) => p.url().endsWith('/index.html'));
+      if (page && panel) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok(page && panel, 'Fixture and review panel must finish opening');
     await page.getByRole('button', { name: '用户协议', exact: true }).waitFor();
-    const panel = app.windows().find((p) => p.url().endsWith('/index.html'));
     await panel.waitForFunction(() => !!window.agreement);
     const bound = await panel.evaluate(async (fixture) => {
       const choices = await window.agreement.listWindows();
@@ -89,6 +96,7 @@ const { runWindowAgent } = require('./window-test-service.cjs');
       'PASS: Agent -> tool calls -> native window -> cited review (scripted service)',
       review,
     );
+    await checkWindowStart(app, panel, page, fixture);
   } finally {
     await app.close();
   }

@@ -23,6 +23,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [modelLabel, setModelLabel] = useState('未配置模型');
+  const [modelConfigured, setModelConfigured] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
@@ -38,9 +39,10 @@ export default function App() {
   const refreshSettings = () =>
     api
       ?.getSettings()
-      .then((s) =>
-        setModelLabel(s.model ? `${s.model} · ${new URL(s.base_url).host}` : '未配置模型'),
-      )
+      .then((s) => {
+        setModelLabel(s.model ? `${s.model} · ${new URL(s.base_url).host}` : '未配置模型');
+        setModelConfigured(!!s.model && !!s.base_url);
+      })
       .catch((e) => setError(errorMessage(e)));
 
   useEffect(() => {
@@ -157,17 +159,22 @@ export default function App() {
       if (selected === id) setSelected('');
     }, '移除材料');
   }
-  async function review() {
+  async function review(options?: { question: string; consent: boolean; related: boolean }) {
     setInputVisible(false);
     const id = crypto.randomUUID();
     task.current = id;
     setTokens(0);
     setResult(null);
-    const submitted = question.trim();
+    const submitted = (options?.question ?? question).trim();
+    setQuestion(submitted);
     await perform(async () => {
       const value: Result = await request(
         'review',
-        { question: submitted, consent, allow_related: related },
+        {
+          question: submitted,
+          consent: options?.consent ?? consent,
+          allow_related: options?.related ?? related,
+        },
         id,
       );
       setResult(value);
@@ -345,7 +352,7 @@ export default function App() {
                 canCancel={!!task.current}
                 result={result}
                 hasHistory={!!conversation.length}
-                onReview={review}
+                onReview={() => review()}
                 onCancel={() =>
                   request('cancel', { request_id: task.current }).catch((e) =>
                     setError(errorMessage(e)),
@@ -357,6 +364,24 @@ export default function App() {
           <SourcePreview currentSource={currentSource} highlight={highlight} />
         </main>
       </div>
+      {captureOpen && (
+        <Capture
+          close={() => setCaptureOpen(false)}
+          submitted={addSource}
+          modelLabel={modelLabel}
+          configured={modelConfigured}
+          openSettings={() => setSettingsOpen(true)}
+          existingTitles={sources.map((source) => source.title)}
+          initialQuestion={question}
+          startReview={async (source, prompt) => {
+            addSource(source);
+            setConsent(true);
+            setRelated(false);
+            setCaptureOpen(false);
+            await review({ question: prompt, consent: true, related: false });
+          }}
+        />
+      )}
       {settingsOpen && (
         <SettingsPanel
           close={() => setSettingsOpen(false)}
@@ -366,7 +391,6 @@ export default function App() {
           }}
         />
       )}
-      {captureOpen && <Capture close={() => setCaptureOpen(false)} submitted={addSource} />}
     </div>
   );
 }

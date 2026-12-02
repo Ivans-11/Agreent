@@ -1,0 +1,107 @@
+.window-picker {
+  width: 620px;
+}
+.window-picker-toolbar,
+.window-selected {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+}
+.window-picker-toolbar {
+  justify-content: space-between;
+}
+.window-choices {
+  display: grid;
+  gap: 8px;
+}
+.window-choices > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  text-align: left;
+}
+.window-choices img,
+.window-placeholder {
+  width: 64px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  object-fit: contain;
+  background: var(--accent-soft);
+}
+.window-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.window-choice-name {
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.window-selected {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.window-selected strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.window-modes {
+  display: flex;
+  gap: 6px;
+}
+.window-modes button {
+  flex: 1;
+}
+.window-modes button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.window-intro {
+  margin: 14px 0;
+}
+.window-question textarea {
+  margin-top: 6px;
+}
+.window-options {
+  margin: 12px 0;
+  font-size: 12px;
+}
+.window-options summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.window-options .check {
+  margin-top: 10px;
+}
+.window-options p {
+  margin-top: 8px;
+}
+.window-start {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.window-start > .primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 12px 0 8px;
+}
+.window-start strong {
+  overflow-wrap: anywhere;
+}
+.window-existing {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.window-snapshot > p {
+  margin: 12px 0;
+}

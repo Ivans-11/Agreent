@@ -444,12 +444,6 @@
   padding: 22px;
   border-radius: 14px;
 }
-.compact .window-grid {
-  grid-template-columns: repeat(2, 1fr);
-}
-.compact .window-grid img {
-  height: 90px;
-}
 @keyframes breathe {
   50% {
     opacity: 0.4;
