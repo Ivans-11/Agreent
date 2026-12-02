@@ -5,12 +5,14 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from .provider import ProviderError, context_size
-from .models import Review, Source, validate_citations, ensure_capacity
-from .sources import fetch_url
-from .tool_schema import TOOLS
+from .provider import ProviderError, ContextLengthError
+from .context import ContextManager, estimate_tokens
+from .models import Review, Source, validate_citations
+from .source_tools import execute_source_tool
+from .tool_schema import available_tools
+from .review_guides import list_review_guides, read_review_guide
 from .window_session import WindowSession, WINDOW_TOOLS
-from .documents import DocumentPlan, organize
+from .documents import DocumentPlan, organize, read_document
 
 
 class Agent:
@@ -24,6 +26,58 @@ class Agent:
         self.token_estimated = False
         self.windows = WindowSession(sources, emit, self.read)
         self.documents = {}
+        self.guides_read: set[str] = set()
+
+    async def complete(self, messages, tools):
+        reply, usage = await self.provider.complete(messages, tools)
+        consumed = usage.get("total_tokens")
+        if not isinstance(consumed, int) or consumed < 0:
+            consumed = estimate_tokens(messages, tools) + estimate_tokens([reply], [])
+            self.token_estimated = True
+        self.tokens += consumed
+        await self.emit(
+            "usage", {"tokens": self.tokens, "estimated": self.token_estimated}
+        )
+        budget = self.provider.config.token_budget
+        if budget and self.tokens > budget:
+            raise ValueError(
+                "本轮达到你设置的累计 token 上限。可在模型设置中关闭累计用量限制，或提高额度后重试。"
+            )
+        return reply, usage
+
+    def state_index(self):
+        return {
+            "materials": [
+                {
+                    "id": s.id,
+                    "title": s.title,
+                    "blocks": len(s.blocks),
+                    "read_blocks": sum((s.id, b.id) in self.read for b in s.blocks),
+                    "has_image": bool(s.image),
+                    "has_window": bool(s.window_target),
+                    "allow_scroll": bool(
+                        s.window_target and s.window_target.get("allow_scroll")
+                    ),
+                    "allow_interact": bool(
+                        s.window_target and s.window_target.get("allow_interact")
+                    ),
+                    "allow_capture": bool(
+                        s.window_target and s.window_target.get("allow_capture")
+                    ),
+                }
+                for s in self.sources.values()
+            ],
+            "documents": [
+                {k: d[k] for k in ("id", "title", "version", "scope_note")}
+                | {
+                    "parts": len(d["parts"]),
+                    "pieces": sum(len(part["pieces"]) for part in d["parts"]),
+                }
+                for d in self.documents.values()
+            ],
+            "analysis_guides_read": sorted(self.guides_read),
+            "allow_related_documents": self.allow_related,
+        }
 
     def coverage(self):
         return [
@@ -50,6 +104,7 @@ class Agent:
                         "request": question
                         or "请审查这些协议，解释主要约定、使用条件与潜在风险。",
                         "materials": [s.overview() for s in self.sources.values()],
+                        "analysis_guide_catalog": list_review_guides(),
                         "conversation": history[-6:],
                         "allow_related_documents": self.allow_related,
                     },
@@ -57,39 +112,30 @@ class Agent:
                 ),
             },
         ]
-        has_window = any(s.window_target for s in self.sources.values())
-        tools = [
-            t
-            for t in TOOLS
-            if (self.allow_related or t["function"]["name"] != "fetch_related_document")
-            and (has_window or t["function"]["name"] not in WINDOW_TOOLS)
-        ]
         missing_tool_calls = 0
-        while True:
-            # Conservative character ceiling; do not silently truncate context or source evidence.
-            if context_size(messages) > 180_000:
-                raise ValueError(
-                    "本轮上下文达到上限，请缩小审查范围或拆分材料；已有材料仍保留。"
-                )
-            await self.emit("progress", {"message": "正在分析条款与适用条件"})
-            reply, usage = await self.provider.complete(messages, tools)
-            consumed = usage.get("total_tokens")
-            if not isinstance(consumed, int) or consumed < 0:
-                consumed = (
-                    context_size(messages) + len(json.dumps(reply, ensure_ascii=False))
-                ) // 2
-                self.token_estimated = True
-            self.tokens += consumed
+        context = ContextManager(self.provider.config)
+
+        async def compact(rejected=False):
             await self.emit(
-                "usage", {"tokens": self.tokens, "estimated": self.token_estimated}
+                "progress", {"message": "正在整理工作摘要，保留材料后继续审查"}
             )
-            if (
-                self.provider.config.token_budget
-                and self.tokens > self.provider.config.token_budget
-            ):
-                raise ValueError(
-                    "本轮达到你设置的累计 token 上限。可在模型设置中关闭累计用量限制，或提高额度后重试。"
-                )
+            replacement = await context.compact(
+                messages, tools, self.complete, self.state_index(), rejected=rejected
+            )
+            self.windows.observations.clear()
+            return replacement
+
+        while True:
+            tools = available_tools(self.sources, self.documents, self.allow_related)
+            if context.needs_compaction(messages, tools):
+                messages = await compact()
+            await self.emit("progress", {"message": "正在分析条款与适用条件"})
+            try:
+                reply, usage = await self.complete(messages, tools)
+            except ContextLengthError:
+                messages = await compact(rejected=True)
+                continue
+            context.observe_usage(messages, tools, usage)
             messages.append(reply)
             tool_calls = reply.get("tool_calls") or []
             if not tool_calls:
@@ -106,10 +152,13 @@ class Agent:
                 )
                 continue
             images = []
+            offered = {tool["function"]["name"] for tool in tools}
             # Terminal calls must be alone so a discarded parallel call cannot mutate the session.
             for call in tool_calls:
                 name = call.get("function", {}).get("name", "")
                 try:
+                    if name not in offered:
+                        raise ValueError("该工具当前不可用，请使用本次提供的工具列表。")
                     args = json.loads(call.get("function", {}).get("arguments", "{}"))
                     if not isinstance(args, dict):
                         raise ValueError("工具参数须为对象")
@@ -121,7 +170,9 @@ class Agent:
                         if not self.read:
                             errors.append("尚未读取任何材料，请先读取原文或查看图像")
                         if not self.documents:
-                            errors.append("请先调用 organize_document 将已读协议整理为可读正文，再提交审查。")
+                            errors.append(
+                                "请先调用 organize_document 将已读协议整理为可读正文，再提交审查。"
+                            )
                         if errors:
                             result = {
                                 "errors": errors,
@@ -180,69 +231,34 @@ class Agent:
                 )
 
     async def execute(self, name, args):
+        if name == "read_review_guide":
+            guide = read_review_guide(args["guide_id"])
+            self.guides_read.add(guide["guide_id"])
+            await self.emit(
+                "progress", {"message": f"正在查阅《{guide['title']}》分析指引"}
+            )
+            return guide, None
+        if name == "read_document":
+            return read_document(
+                self.documents,
+                args["document_id"],
+                args.get("start", 0),
+                args.get("count", 1),
+            ), None
         if name == "organize_document":
             plan = DocumentPlan.model_validate(args)
             document = organize(plan, self.sources, self.read, self.documents)
             self.documents[document["id"]] = document
             await self.emit("document", document)
-            await self.emit("progress", {"message": f"正在整理《{document['title']}》正文"})
-            return {"document_id": document["id"], "parts": len(document["parts"])}, None
-        if name in WINDOW_TOOLS:
-            return await self.windows.execute(name, args)
-        if name == "fetch_related_document":
-            if not self.allow_related:
-                raise ValueError("用户未启用关联协议读取")
-            url = args["url"]
-            allowed = {link for s in self.sources.values() for link in s.links}
-            if url not in allowed:
-                raise ValueError("只能读取已提交材料中明确存在的链接")
-            await self.emit("progress", {"message": "正在读取关联协议", "url": url})
-            source = await fetch_url(url)
-            ensure_capacity(self.sources, source)
-            self.sources[source.id] = source
-            await self.emit("source", source.model_dump())
-            return source.overview(), None
-        source = self.sources[args["source_id"]]
-        if name == "read_source":
-            start, count = args["start"], args["count"]
-            if (
-                type(start) is not int
-                or type(count) is not int
-                or start < 0
-                or not 1 <= count <= 12
-            ):
-                raise ValueError("start 必须非负，count 必须为 1–12")
-            blocks = source.blocks[start : start + count]
-            self.read.update((source.id, b.id) for b in blocks)
             await self.emit(
-                "progress",
-                {
-                    "message": f"正在读取《{source.title}》的第 {start + 1}–{start + len(blocks)} 段"
-                },
+                "progress", {"message": f"正在整理《{document['title']}》正文"}
             )
             return {
-                "source_id": source.id,
-                "blocks": [b.model_dump() for b in blocks],
-                "next": start + len(blocks),
-                "total": len(source.blocks),
+                "document_id": document["id"],
+                "parts": len(document["parts"]),
             }, None
-        if name == "search_source":
-            query = args["query"]
-            if not isinstance(query, str) or not query.strip() or len(query) > 200:
-                raise ValueError("搜索词须为 1–200 字")
-            matches = [
-                {"index": i, "block_id": b.id, "preview": b.text[:160]}
-                for i, b in enumerate(source.blocks)
-                if query.casefold() in b.text.casefold()
-            ]
-            return {"matches": matches[:30], "total": len(matches)}, None
-        if name == "inspect_image" and source.image:
-            self.read.add((source.id, "image"))
-            await self.emit("progress", {"message": f"正在查看《{source.title}》图片"})
-            return {
-                "source_id": source.id,
-                "block_id": "image",
-                "quote": "",
-                "warning": "图像文字未经逐字校验",
-            }, (source.id, source.image)
-        raise ValueError("未知工具或不适用的材料类型")
+        if name in WINDOW_TOOLS:
+            return await self.windows.execute(name, args)
+        return await execute_source_tool(
+            name, args, self.sources, self.read, self.emit, self.allow_related
+        )

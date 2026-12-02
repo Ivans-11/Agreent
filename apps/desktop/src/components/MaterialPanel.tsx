@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ShellAction, Source } from '../../../../contracts/types';
-import { useEffect } from 'react';
+import SourceList from './reader/SourceList';
 
 interface Props {
   sources: Source[];
@@ -33,6 +33,7 @@ export default function MaterialPanel(props: Props) {
   const [input, setInput] = useState('');
   const [mode, setMode] = useState<'text' | 'url'>('text');
   const [pdfPages, setPdfPages] = useState('1');
+  const [query, setQuery] = useState('');
   useEffect(() => {
     if (!action) return;
     if (action === 'text' || action === 'url') setMode(action);
@@ -132,29 +133,24 @@ export default function MaterialPanel(props: Props) {
           <span className="count">{sources.length}</span>
         </div>
         {!sources.length && <p className="muted small">尚未添加材料。</p>}
-        {sources.map((s, index) => (
-          <div className={`source-item ${selected === s.id ? 'selected' : ''}`} key={s.id}>
-            <button onClick={() => onSelect(s.id)}>
-              <strong>
-                {index + 1}. {s.title}
-              </strong>
-              <span>
-                {s.kind === 'window' ? '窗口快照 · ' : ''}
-                {s.blocks.length} 段{s.image ? ' · 含图片' : ''}
-                {s.acquired_at &&
-                  ` · ${new Date(s.acquired_at).toLocaleTimeString([], { hour12: false })}`}
-              </span>
-            </button>
-            <button
-              className="remove"
-              aria-label={`移除${s.title}`}
-              disabled={busy}
-              onClick={() => onRemove(s.id)}
-            >
-              ×
-            </button>
-          </div>
-        ))}
+        {!!sources.length && (
+          <>
+            <input
+              aria-label="搜索原始材料"
+              placeholder="按名称、编号或时间查找"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <SourceList
+              sources={sources}
+              selected={selected}
+              query={query}
+              onSelect={onSelect}
+              onRemove={onRemove}
+              busy={busy}
+            />
+          </>
+        )}
       </section>
       <p className="privacy-note">
         材料默认只保留在本次会话。开始审查后，材料和问题将发送给你配置的模型服务。

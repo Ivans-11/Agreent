@@ -170,6 +170,8 @@ test('configure model in place and return to selected window', async ({ page }) 
   const settings = page.getByRole('dialog', { name: '模型连接' });
   await settings.getByLabel('API 基础地址').fill('https://model.example/v1');
   await settings.getByLabel('模型名称').fill('test-model');
+  await expect(settings.getByLabel('模型上下文容量（token）')).toHaveValue('128000');
+  await settings.getByLabel('模型上下文容量（token）').fill('200000');
   await expect(settings.getByLabel('限制每轮累计用量', { exact: true })).toBeChecked();
   await settings.getByLabel('限制每轮累计用量', { exact: true }).uncheck();
   await expect(settings.getByLabel('累计 token 上限', { exact: true })).toHaveCount(0);
@@ -178,6 +180,9 @@ test('configure model in place and return to selected window', async ({ page }) 
   expect(await page.evaluate(async () => (await window.agreement.getSettings()).token_budget)).toBe(
     0,
   );
+  expect(
+    await page.evaluate(async () => (await window.agreement.getSettings()).context_window),
+  ).toBe(200000);
   await settings.getByRole('button', { name: '关闭' }).click();
   await expect(page.getByRole('dialog').getByText('协议测试窗口', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '允许并开始审查' })).toBeEnabled();

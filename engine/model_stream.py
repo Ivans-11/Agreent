@@ -1,6 +1,7 @@
 """Bounded SSE reader. Never return partial tool arguments after a broken stream."""
 
 import json
+from .provider import ContextLengthError, context_error
 
 
 async def events(response):
@@ -29,6 +30,8 @@ async def read_stream(response, wire_api):
     finished = False
     async for event in events(response):
         if event.get("error") or event.get("type") in {"error", "response.failed"}:
+            if context_error(event):
+                raise ContextLengthError("模型服务报告上下文超限。")
             raise ValueError("模型在生成过程中返回错误，未执行本次工具调用。")
         if wire_api == "responses":
             if event.get("type") in {"response.completed", "response.incomplete"}:

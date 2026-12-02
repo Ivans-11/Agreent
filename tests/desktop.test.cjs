@@ -2,11 +2,27 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { EngineBridge } = require('../apps/desktop/electron/bridge.cjs');
+const { validateSettings } = require('../apps/desktop/electron/model-settings.cjs');
 const {
   launcherBounds,
   panelBounds,
   HANDLE,
 } = require('../apps/desktop/electron/floating-geometry.cjs');
+
+test('settings validator migrates old context settings and rejects unsafe or invalid values', () => {
+  const old = {
+    base_url: 'https://example.com/v1/',
+    model: 'test',
+    api_key: '',
+    max_tokens: 4000,
+    token_budget: 0,
+  };
+  assert.equal(validateSettings(old).context_window, 128000);
+  assert.equal(validateSettings({ ...old, context_window: 200000 }).context_window, 200000);
+  assert.throws(() => validateSettings({ ...old, context_window: 4000 }), /上下文/);
+  assert.throws(() => validateSettings({ ...old, base_url: 'http://example.com/v1' }), /HTTPS/);
+  assert.equal(validateSettings(old).base_url, 'https://example.com/v1');
+});
 
 test('long reviews stay pending until explicitly cancelled', async (t) => {
   const fixture = `

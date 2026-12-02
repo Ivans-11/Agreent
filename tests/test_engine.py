@@ -11,7 +11,7 @@ from PIL import Image
 from pypdf import PdfWriter
 
 from engine.agent import Agent
-from engine.provider import ModelConfig, context_size
+from engine.provider import ModelConfig
 from engine.models import Review, text_source, validate_citations
 from engine.sources import PublicResolver, image_source, parse_file, public_url
 
@@ -98,21 +98,6 @@ def test_image_citation_not_claimed_as_verified_ocr():
     assert validate_citations(
         Review.model_validate(r), {source.id: source}, {(source.id, "image")}
     )
-    assert (
-        context_size(
-            [
-                {
-                    "content": [
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": "data:" + "x" * 1_000_000},
-                        }
-                    ]
-                }
-            ]
-        )
-        == 8000
-    )
 
 
 @pytest.mark.parametrize(
@@ -177,10 +162,14 @@ class ScriptedProvider:
 
 
 def organize_call(source):
-    return call("organize_document", {
-        "document_id": "terms", "title": source.title,
-        "passages": [{"source_id": source.id, "start_block": "b1"}],
-    })
+    return call(
+        "organize_document",
+        {
+            "document_id": "terms",
+            "title": source.title,
+            "passages": [{"source_id": source.id, "start_block": "b1"}],
+        },
+    )
 
 
 async def test_agent_retries_invalid_citation_and_returns_real_coverage():
@@ -279,6 +268,129 @@ async def test_agent_asks_user_without_fabricated_result():
 
     result = await Agent({source.id: source}, provider, emit).run("能退款吗", [])
     assert result["status"] == "waiting" and "review" not in result
+
+
+async def test_agent_refreshes_tools_after_reading_window_and_organizing(monkeypatch):
+    source = text_source("协议入口", "窗口")
+    source.blocks = []
+    source.window_target = {"pid": 1, "handle": 1, "allow_capture": True}
+    captured = text_source("退款由付款渠道处理。", "窗口正文")
+    captured.image = "data:image/png;base64,AA=="
+    captured.links = ["https://example.com/refunds"]
+    provider = ScriptedProvider(
+        [
+            call("observe_window", {"source_id": source.id, "screenshot": False}),
+            call("read_source", {"source_id": captured.id, "start": 0, "count": 1}),
+            organize_call(captured),
+            call("read_document", {"document_id": "terms", "start": 0, "count": 1}),
+            call("ask_user", {"question": "付款渠道是什么？"}),
+        ]
+    )
+    offered = []
+    complete = provider.complete
+
+    async def capture_tools(messages, tools):
+        offered.append({t["function"]["name"] for t in tools})
+        return await complete(messages, tools)
+
+    async def emit(*args):
+        pass
+
+    agent = Agent({source.id: source}, provider, emit, allow_related=True)
+
+    async def observe(name, args):
+        agent.sources[captured.id] = captured
+        return {"source": captured.overview(), "controls": []}, None
+
+    provider.complete = capture_tools
+    monkeypatch.setattr(agent.windows, "execute", observe)
+    result = await agent.run("审查", [])
+    assert result["status"] == "waiting"
+    assert "observe_window" in offered[0]
+    assert (
+        not {
+            "read_source",
+            "inspect_image",
+            "fetch_related_document",
+            "read_document",
+            "interact_window",
+        }
+        & offered[0]
+    )
+    assert {"read_source", "inspect_image", "fetch_related_document"} <= offered[1]
+    assert "read_document" not in offered[2]
+    assert "read_document" in offered[3]
+    assert len(result["documents"]) == 1
+
+
+async def test_agent_rejects_unoffered_tool_before_execution():
+    source = text_source("协议正文。", "协议")
+    provider = ScriptedProvider(
+        [
+            call("read_window", {"source_id": source.id}),
+            call("ask_user", {"question": "请补充使用目的。"}),
+        ]
+    )
+
+    async def emit(*args):
+        pass
+
+    agent = Agent({source.id: source}, provider, emit)
+
+    async def forbidden(*args):
+        pytest.fail("An unoffered tool must not reach execution")
+
+    agent.execute = forbidden
+    result = await agent.run("审查", [])
+    assert result["status"] == "waiting"
+    assert "该工具当前不可用" in str(provider.messages)
+
+
+async def test_agent_uses_specialist_guide_as_advice_not_evidence():
+    source = text_source("已付费会员在期限内可以使用。", "会员协议")
+    provider = ScriptedProvider(
+        [
+            call("read_review_guide", {"guide_id": "subscription_billing"}),
+            call("read_source", {"source_id": source.id, "start": 0, "count": 1}),
+            organize_call(source),
+            call("submit_review", review_for(source)),
+        ]
+    )
+
+    async def emit(*args):
+        pass
+
+    agent = Agent({source.id: source}, provider, emit)
+    complete = provider.complete
+
+    async def check_guide_is_not_evidence(messages, tools):
+        if messages[-1].get("role") == "tool":
+            data = json.loads(messages[-1]["content"])
+            if data.get("guide_id") == "subscription_billing":
+                assert not agent.read
+                assert not agent.documents
+                assert list(agent.sources) == [source.id]
+                fabricated = review_for(source)
+                fabricated["findings"][0]["citations"][0]["source_id"] = data[
+                    "guide_id"
+                ]
+                assert validate_citations(
+                    Review.model_validate(fabricated), agent.sources, agent.read
+                )
+        return await complete(messages, tools)
+
+    provider.complete = check_guide_is_not_evidence
+    result = await agent.run("我取消续费后还能用吗？", [])
+    assert result["status"] == "completed"
+    assert agent.guides_read == {"subscription_billing"}
+    assert agent.state_index()["analysis_guides_read"] == ["subscription_billing"]
+    first_request = json.loads(provider.messages[1]["content"])
+    assert any(
+        item["guide_id"] == "subscription_billing"
+        for item in first_request["analysis_guide_catalog"]
+    )
+    assert "内部分析清单，不是用户协议或外部证据" in str(provider.messages)
+    assert result["coverage"][0]["read"] == 1
 
 
 @pytest.mark.parametrize(
@@ -381,16 +493,22 @@ async def test_review_can_finish_after_five_minutes(monkeypatch):
 
     monkeypatch.setattr(server, "send", send)
     monkeypatch.setattr(Agent, "run", long_review)
-    await server.process({"id": "long", "method": "review", "params": {
-        "consent": True,
-        "config": {"base_url": "http://localhost/v1", "model": "test"},
-    }})
+    await server.process(
+        {
+            "id": "long",
+            "method": "review",
+            "params": {
+                "consent": True,
+                "config": {"base_url": "http://localhost/v1", "model": "test"},
+            },
+        }
+    )
     assert responses[-1]["result"]["status"] == "completed"
     assert server.review_id is None
 
 
 async def test_related_documents_have_no_count_limit(monkeypatch):
-    from engine import agent as agent_module
+    from engine import source_tools
 
     source = text_source("相关协议如下。", "主协议")
     source.links = [f"https://example.com/terms/{i}" for i in range(15)]
@@ -401,14 +519,16 @@ async def test_related_documents_have_no_count_limit(monkeypatch):
     async def emit(*args):
         pass
 
-    monkeypatch.setattr(agent_module, "fetch_url", fetch)
+    monkeypatch.setattr(source_tools, "fetch_url", fetch)
     agent = Agent({source.id: source}, None, emit, allow_related=True)
     for url in source.links:
         result, _ = await agent.execute("fetch_related_document", {"url": url})
         assert result["origin"] == url
     assert len(agent.sources) == 16
     with pytest.raises(ValueError, match="明确存在"):
-        await agent.execute("fetch_related_document", {"url": "https://example.com/other"})
+        await agent.execute(
+            "fetch_related_document", {"url": "https://example.com/other"}
+        )
 
 
 def test_pdf_selected_pages_are_images_with_scope(tmp_path):

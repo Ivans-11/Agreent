@@ -5,7 +5,7 @@ import json
 from urllib.parse import urlsplit
 from typing import Literal
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ModelConfig(BaseModel):
@@ -16,6 +16,13 @@ class ModelConfig(BaseModel):
     reasoning_effort: Literal["", "low", "medium", "high"] = ""
     max_tokens: int = Field(default=4000, ge=512, le=8000)
     token_budget: int = Field(default=0, ge=0, le=200000)
+    context_window: int = Field(default=128000, ge=8192)
+
+    @model_validator(mode="after")
+    def check_context(self):
+        if self.context_window <= self.max_tokens:
+            raise ValueError("上下文容量须大于单次输出上限。")
+        return self
 
     def endpoint(self):
         p = urlsplit(self.base_url)
@@ -35,19 +42,31 @@ class ProviderError(Exception):
     pass
 
 
-def context_size(messages):
-    # Base64 bytes are transport, not text context. Reserve a conservative image allowance.
-    size = 0
-    for message in messages:
-        content = message.get("content")
-        if isinstance(content, list):
-            size += sum(
-                8000 if item.get("type") == "image_url" else len(item.get("text", ""))
-                for item in content
-            )
-        else:
-            size += len(json.dumps(message, ensure_ascii=False))
-    return size
+class ContextLengthError(ProviderError):
+    pass
+
+
+def context_error(data):
+    if not isinstance(data, dict):
+        return False
+    response = data.get("response")
+    error = (
+        data.get("error")
+        or (response.get("error") if isinstance(response, dict) else None)
+        or data
+    )
+    if not isinstance(error, dict):
+        return False
+    code = str(error.get("code", "")).lower()
+    message = str(error.get("message", "")).lower()
+    return code in {
+        "context_length_exceeded",
+        "context_window_exceeded",
+        "max_context_length",
+    } or (
+        ("context length" in message or "context window" in message)
+        and any(word in message for word in ("exceed", "maximum", "too long", "limit"))
+    )
 
 
 class Provider:
@@ -91,6 +110,18 @@ class Provider:
                             await asyncio.sleep(1)
                             continue
                         if response.status_code != 200:
+                            if response.status_code in {400, 413, 422}:
+                                error_body = bytearray()
+                                async for chunk in response.aiter_bytes():
+                                    error_body.extend(chunk[: 8192 - len(error_body)])
+                                    if len(error_body) >= 8192:
+                                        break
+                                try:
+                                    error_data = json.loads(error_body)
+                                except ValueError:
+                                    error_data = {}
+                                if context_error(error_data):
+                                    raise ContextLengthError("模型服务报告上下文超限。")
                             messages_by_code = {
                                 400: "请求参数不被服务接受，请检查接口类型、模型名称和推理强度",
                                 401: "密钥无效或已过期",

@@ -13,6 +13,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { EngineBridge } = require('./bridge.cjs');
 const { createFloatingShell } = require('./floating.cjs');
+const { validateSettings } = require('./model-settings.cjs');
 
 let window,
   engine,
@@ -22,6 +23,7 @@ let window,
     api_key: '',
     max_tokens: 4000,
     token_budget: 0,
+    context_window: 128000,
     wire_api: 'chat',
     reasoning_effort: '',
   };
@@ -32,56 +34,6 @@ const secureAvailable = () =>
   safeStorage.isEncryptionAvailable() &&
   (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text');
 const configPath = () => path.join(app.getPath('userData'), 'model-settings.json');
-
-function validateSettings(value) {
-  if (
-    !value ||
-    typeof value.base_url !== 'string' ||
-    typeof value.model !== 'string' ||
-    typeof value.api_key !== 'string'
-  )
-    throw new Error('模型配置格式不正确');
-  let url;
-  try {
-    url = new URL(value.base_url);
-  } catch {
-    throw new Error('请输入完整 API 基础地址，例如 https://服务地址/v1');
-  }
-  if (
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    !['https:', 'http:'].includes(url.protocol)
-  )
-    throw new Error('模型地址格式不正确');
-  if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-    throw new Error('远程模型服务必须使用 HTTPS');
-  if (!value.model.trim() || value.model.length > 200 || value.api_key.length > 2000)
-    throw new Error('请输入有效的模型名称和密钥');
-  const wireApi = value.wire_api ?? 'chat';
-  const effort = value.reasoning_effort ?? '';
-  if (!['chat', 'responses'].includes(wireApi) || !['', 'low', 'medium', 'high'].includes(effort))
-    throw new Error('接口类型或推理强度无效');
-  if (
-    !Number.isInteger(value.max_tokens) ||
-    value.max_tokens < 512 ||
-    value.max_tokens > 8000 ||
-    !Number.isInteger(value.token_budget) ||
-    value.token_budget < 0 ||
-    value.token_budget > 200000
-  )
-    throw new Error('用量限制超出支持范围');
-  return {
-    base_url: value.base_url.trim().replace(/\/$/, ''),
-    model: value.model.trim(),
-    api_key: value.api_key,
-    max_tokens: value.max_tokens,
-    token_budget: value.token_budget,
-    wire_api: wireApi,
-    reasoning_effort: effort,
-  };
-}
 
 function authorize(event) {
   if (

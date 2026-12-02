@@ -270,10 +270,6 @@ main {
   padding: 18px 24px;
   overflow: auto;
 }
-.question-box {
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 18px;
-}
 .check {
   font-size: 11px;
   color: #666;
@@ -288,10 +284,6 @@ main {
   margin: 3px 0 0;
   accent-color: var(--accent);
   flex-shrink: 0;
-}
-.question-box > .section-head > span {
-  max-width: 66%;
-  font-size: 10px;
 }
 .stop {
   color: #8b3027;
@@ -490,9 +482,6 @@ mark {
   max-height: 90vh;
   overflow: auto;
   box-shadow: 0 16px 50px #18332830;
-}
-.modal.wide {
-  width: 850px;
 }
 .modal > p {
   margin: 12px 0 16px;

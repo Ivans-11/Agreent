@@ -10,7 +10,7 @@ import { api, request, errorMessage } from './bridge';
 import SettingsPanel from './components/SettingsPanel';
 import Capture from './components/CaptureWindow';
 import ReviewResults from './components/ReviewResults';
-import DocumentReader from './components/DocumentReader';
+import DocumentReader from './components/reader/DocumentReader';
 import { reportMarkdown } from './report';
 import MaterialPanel from './components/MaterialPanel';
 import ReviewPreview from './components/ReviewPreview';
@@ -19,6 +19,12 @@ import ToolRail from './components/ToolRail';
 import ReviewComposer from './components/ReviewComposer';
 import ReviewStart from './components/ReviewStart';
 import './floating.css';
+
+function upsert<T extends { id: string }>(items: T[], item: T): T[] {
+  return items.some((existing) => existing.id === item.id)
+    ? items.map((existing) => (existing.id === item.id ? item : existing))
+    : [...items, item];
+}
 
 export default function App() {
   const [sources, setSources] = useState<Source[]>([]);
@@ -63,10 +69,8 @@ export default function App() {
       if (event.request_id !== task.current) return;
       if (event.event === 'progress') setProgress(event.data.message);
       if (event.event === 'usage') setTokens(event.data.tokens);
-      if (event.event === 'source')
-        setSources((old) => [...old.filter((s) => s.id !== event.data.id), event.data]);
-      if (event.event === 'document')
-        setDocuments((old) => [...old.filter((d) => d.id !== event.data.id), event.data]);
+      if (event.event === 'source') setSources((old) => upsert(old, event.data));
+      if (event.event === 'document') setDocuments((old) => upsert(old, event.data));
     });
     const offAction = api?.shell?.onAction((action) => {
       if (action === 'settings') setSettingsOpen(true);
@@ -96,15 +100,9 @@ export default function App() {
     window.addEventListener('keydown', hide);
     return () => window.removeEventListener('keydown', hide);
   }, [captureOpen, settingsOpen]);
-  useEffect(() => {
-    if (highlight && expanded && showOriginal)
-      document
-        .getElementById(`block-${highlight.block_id}`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [highlight, selected, expanded, showOriginal]);
 
   function addSource(source: Source) {
-    setSources((old) => [...old.filter((s) => s.id !== source.id), source]);
+    setSources((old) => upsert(old, source));
     setSelected(source.id);
     setResult(null);
     setDocuments([]);

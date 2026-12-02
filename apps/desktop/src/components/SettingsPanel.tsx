@@ -113,6 +113,22 @@ export default function SettingsPanel({ close, saved }: { close: () => void; sav
               />
             </label>
           </div>
+          <label>
+            模型上下文容量（token）
+            <input
+              required
+              type="number"
+              min={8192}
+              step={1}
+              value={value.context_window}
+              onChange={(e) => setValue({ ...value, context_window: Number(e.target.value) })}
+            />
+          </label>
+          <p className="small muted">
+            请按服务商提供的模型容量填写。128000 是初始配置，不是自动检测值。
+            接近容量时由模型整理工作摘要并继续，原材料与正文保留。用量按文本和图片估算，并结合服务返回的输入
+            token 校准。
+          </p>
           <label className="check">
             <input
               type="checkbox"

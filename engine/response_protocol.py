@@ -1,5 +1,7 @@
 """Translate Responses wire items while retaining opaque reasoning across tool turns."""
 
+from .provider import ContextLengthError, context_error
+
 
 def request_payload(config, messages, tools):
     items = []
@@ -42,6 +44,8 @@ def request_payload(config, messages, tools):
 
 
 def parse_response(data):
+    if context_error(data):
+        raise ContextLengthError("模型服务报告上下文超限。")
     if data.get("status") != "completed":
         raise ValueError(
             "模型响应未完成，未执行其中的工具；请提高输出上限或降低推理强度。"

@@ -71,6 +71,7 @@ export interface Settings {
   api_key: string;
   max_tokens: number;
   token_budget: number;
+  context_window: number;
   has_key?: boolean;
   secure_storage?: boolean;
 }

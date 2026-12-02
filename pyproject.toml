@@ -27,7 +27,7 @@ macos = ["pyobjc-core>=12,<13; sys_platform == 'darwin'", "pyobjc-framework-Coco
 include = ["engine*"]
 
 [tool.setuptools.package-data]
-engine = ["guidance.md"]
+engine = ["guidance.md", "guides/*.md"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
