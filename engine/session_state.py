@@ -5,9 +5,9 @@ import json
 import base64
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from .agent import Agent
 from .documents import DocumentPlan, organize
@@ -54,6 +54,36 @@ class SavedResult(BaseModel):
     coverage: list[Coverage]
     tokens: int = Field(ge=0)
     estimated: bool
+
+
+class MaterialReference(BaseModel):
+    id: str
+    title: str
+    kind: str
+    origin: str
+
+
+class MaterialEntry(BaseModel):
+    id: str
+    kind: Literal["materials"]
+    materials: list[MaterialReference]
+
+
+class TextEntry(BaseModel):
+    id: str
+    kind: Literal["user", "notice"]
+    text: str
+
+
+class ResultEntry(BaseModel):
+    id: str
+    kind: Literal["assistant"]
+    result: SavedResult
+
+
+Conversation = TypeAdapter(
+    list[Annotated[MaterialEntry | TextEntry | ResultEntry, Field(discriminator="kind")]]
+)
 
 
 class ViewState(BaseModel):
@@ -169,6 +199,7 @@ def snapshot(server, view):
             for s in server.sources.values()
         ],
         "history": server.history,
+        "conversation": server.conversation,
         "runs": server.runs,
         "agent": checkpoint(server.last_agent) if server.last_agent else None,
         "question": server.last_question,
@@ -219,14 +250,24 @@ def restore(state, emit):
         for h in history
     ]
     # Validate old outcomes too, so malformed archives never replace a live session.
+    read = set()
     for run in state["runs"]:
         old_agent = restore_agent(run["checkpoint"], sources, emit)
+        read.update(old_agent.read)
         if run.get("result"):
             old_result = SavedResult.model_validate(run["result"])
             if old_result.review and validate_citations(
                 old_result.review, sources, old_agent.read
             ):
                 raise ValueError("归档历史结论的依据无法核对。")
+    conversation = Conversation.validate_python(state["conversation"])
+    if len({entry.id for entry in conversation}) != len(conversation):
+        raise ValueError("归档会话消息编号重复。")
+    for entry in conversation:
+        if isinstance(entry, ResultEntry):
+            if entry.result.review and validate_citations(entry.result.review, sources, read):
+                raise ValueError("归档会话结论的依据无法核对。")
+            validate_documents({d["id"]: d for d in entry.result.documents}, sources, read)
     agent = restore_agent(state["agent"], sources, emit) if state["agent"] else None
     result = (
         SavedResult.model_validate(state["result"]).model_dump(exclude_none=True)
@@ -248,4 +289,6 @@ def restore(state, emit):
     question = state["question"]
     if not isinstance(question, str):
         raise ValueError("归档问题格式无效。")
-    return sources, agent, result, history, state["runs"], question, view
+    return sources, agent, result, history, state["runs"], question, view, [
+        entry.model_dump(exclude_none=True) for entry in conversation
+    ]

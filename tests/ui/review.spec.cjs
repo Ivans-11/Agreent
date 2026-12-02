@@ -15,6 +15,9 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     '除法律另有规定或服务方原因外，已经生效的会员费用不予退还。',
   ];
   let failedOnce = false;
+  let reviewCount = 0;
+  let holdNextReview = false;
+  let releaseReview;
   const continuations = [];
   const provider = createServer(async (req, res) => {
     let body = '';
@@ -48,6 +51,15 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
         ),
       ).toHaveLength(1);
     }
+    if (name === 'submit_review') {
+      reviewCount++;
+      if (holdNextReview) {
+        holdNextReview = false;
+        await new Promise((resolve) => {
+          releaseReview = resolve;
+        });
+      }
+    }
     const args =
       read && !organized
         ? {
@@ -57,7 +69,7 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
           }
         : read
           ? {
-              summary: '取消自动续费后，剩余会员仍在有效期内可用。',
+              summary: `第 ${reviewCount} 轮：取消自动续费后，剩余会员仍在有效期内可用。`,
               findings: [
                 {
                   category: '收费与退款',
@@ -207,7 +219,7 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await expect(page.getByRole('button', { name: '恢复任务', exact: true })).toBeVisible();
     await expect(page.locator('.recovery-note')).toContainText('进度和正文已保留');
     await page.getByRole('button', { name: '恢复任务', exact: true }).click();
-    await expect(page.getByRole('button', { name: '查看全部', exact: true })).toBeVisible();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(1);
     await expect(page.getByRole('button', { name: '继续审查', exact: true })).toBeInViewport();
     await expect(page.getByRole('button', { name: '发送与读取设置', exact: true })).toHaveAttribute(
       'aria-expanded',
@@ -217,7 +229,7 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await expect(page.getByLabel('同意将本次材料与问题发送给上述模型服务')).toBeChecked();
     await page.getByRole('button', { name: '发送与读取设置', exact: true }).click();
     await page.screenshot({ path: 'test-results/floating-preview.png', animations: 'disabled' });
-    await page.getByRole('button', { name: '查看全部', exact: true }).click();
+    await page.getByRole('button', { name: '展开', exact: true }).click();
     await page.setViewportSize({ width: 1120, height: 780 });
     await expect(page.locator('.document-content')).toContainText(clauses[0]);
     await expect(page.getByRole('button', { name: '整理正文', exact: true })).toHaveAttribute(
@@ -249,15 +261,36 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await page.locator('.document-provenance summary').click();
     await page.locator('.document-provenance button').click();
     await expect(page.locator('mark')).toHaveText(text);
+    holdNextReview = true;
     await page.getByLabel('你的用途或关注点').fill('请结合剩余有效期再解释一次。');
     await page.getByRole('button', { name: '继续审查', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toBeVisible();
-    await page.getByRole('button', { name: '导出记录', exact: true }).click();
+    await expect(page.locator('.review-progress')).toBeVisible();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(1);
+    await expect.poll(() => typeof releaseReview).toBe('function');
+    // Reading earlier messages must not be interrupted when the next answer arrives.
+    await page.locator('.workspace').evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await expect.poll(() => page.locator('.workspace').evaluate((el) => el.scrollTop)).toBe(0);
+    releaseReview();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(2);
+    await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: '最新消息 ↓' })).toBeVisible();
+    expect(await page.locator('.workspace').evaluate((el) => el.scrollTop)).toBe(0);
+    await expect(page.locator('.conversation-user').first()).toContainText(
+      '取消续费之后还能使用吗？',
+    );
+    await expect(page.locator('.conversation-user').last()).toContainText(
+      '请结合剩余有效期再解释一次。',
+    );
+    await page.getByRole('button', { name: '导出记录', exact: true }).first().click();
     await expect.poll(() => exported).toContain(clauses[0]);
     expect(exported).toContain(clauses[2]);
+    expect(exported).toContain('第 1 轮：');
+    expect(exported).not.toContain('第 2 轮：');
     await page.getByRole('button', { name: '收起', exact: true }).click();
-    await expect(page.getByRole('button', { name: '查看全部', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '查看全部', exact: true }).click();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(2);
+    await page.getByRole('button', { name: '展开', exact: true }).click();
     await page.screenshot({
       path: 'test-results/desktop-review.png',
       fullPage: true,
@@ -287,24 +320,28 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await expect(page.locator('.document-content')).toContainText(clauses[0]);
     await expect(page.getByLabel('你的用途或关注点')).toHaveValue('归档后的追问');
     await expect(page.getByRole('button', { name: '恢复任务', exact: true })).toBeDisabled();
-    await expect(page.getByText('历次审查记录 · 2', { exact: true })).toBeVisible();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(2);
+    await expect(page.locator('.conversation-materials')).toHaveCount(1);
+    await expect(page.locator('.conversation-notice')).toHaveCount(1);
     await page.getByRole('button', { name: '原文依据 1 ↗' }).first().click();
     await expect(page.locator('mark')).toHaveText(clauses[0]);
     await page.getByLabel('同意将本次材料与问题发送给上述模型服务').check();
     await page.getByRole('button', { name: '恢复任务', exact: true }).click();
-    await expect(page.getByText('历次审查记录 · 3', { exact: true })).toBeVisible();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(3);
     await page.getByRole('button', { name: '文本', exact: true }).click();
     await page.getByLabel('协议正文').fill('额外补充的使用条件。');
     await page.getByRole('button', { name: '添加文字', exact: true }).click();
     await expect(page.getByText('已添加新材料，继续审查后更新结论。')).toBeVisible();
-    await expect(page.getByText('历次审查记录 · 3', { exact: true })).toBeVisible();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(3);
+    await expect(page.locator('.conversation-materials')).toHaveCount(2);
     await page.getByRole('button', { name: '原文依据 1 ↗' }).first().click();
     await expect(page.locator('.document-content')).toContainText(clauses[0]);
     await expect(page.getByRole('button', { name: '继续审查', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: '窗口', exact: true }).click();
     await page.getByRole('button', { name: '补充协议窗口', exact: true }).click();
     await page.getByRole('button', { name: '允许并开始审查', exact: true }).click();
-    await expect(page.getByText('历次审查记录 · 4', { exact: true })).toBeVisible();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(4);
+    await expect(page.locator('.conversation-materials')).toHaveCount(3);
     await expect(page.locator('.document-content')).toContainText(clauses[0]);
     expect(continuations.at(-1).state.materials).toHaveLength(3);
     expect(continuations.at(-1).state.documents).toHaveLength(1);
@@ -315,7 +352,7 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     });
     await newDialog.getByRole('button', { name: '保存并新建' }).click();
     await expect(newDialog).toBeVisible();
-    await expect(page.getByText('历次审查记录 · 4', { exact: true })).toBeVisible();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(4);
     await page.evaluate(() => {
       window.saveBehavior = 'fail';
     });
@@ -330,12 +367,12 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await expect(page.locator('.document-content')).not.toContainText(clauses[0]);
     await page.getByRole('button', { name: '会话归档', exact: true }).click();
     await page.getByRole('button', { name: '导入会话归档', exact: true }).click();
-    await expect(page.getByText('历次审查记录 · 4', { exact: true })).toBeVisible();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(4);
     await expect(page.getByRole('button', { name: '材料 3', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '窗口', exact: true }).click();
     await page.getByRole('button', { name: '补充协议窗口', exact: true }).click();
     await page.getByRole('button', { name: '允许并开始审查', exact: true }).click();
-    await expect(page.getByText('历次审查记录 · 5', { exact: true })).toBeVisible();
+    await expect(page.locator('.conversation-assistant')).toHaveCount(5);
     await expect(page.locator('.document-content')).toContainText(clauses[0]);
     expect(continuations.at(-1).state.materials).toHaveLength(4);
     await page.getByRole('button', { name: '新建会话', exact: true }).click();

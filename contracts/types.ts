@@ -63,6 +63,12 @@ export interface Result {
   tokens: number;
   estimated: boolean;
 }
+export type ConversationEntry = { id: string } & (
+  | { kind: 'materials'; materials: Pick<Source, 'id' | 'title' | 'kind' | 'origin'>[] }
+  | { kind: 'user'; text: string }
+  | { kind: 'assistant'; result: Result }
+  | { kind: 'notice'; text: string }
+);
 export interface Settings {
   wire_api: 'chat' | 'responses';
   reasoning_effort: '' | 'low' | 'medium' | 'high';
@@ -139,7 +145,7 @@ export interface RestoredSession {
   sources: Source[];
   documents: OrganizedDocument[];
   result: Result | null;
-  history: { user: string; result: Review | string }[];
+  conversation: ConversationEntry[];
   recoverable: boolean;
   tokens: number;
   resume_model: string;

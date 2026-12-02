@@ -1,27 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   Citation,
+  ConversationEntry,
   OrganizedDocument,
   Result,
-  Review,
   ShellAction,
   Source,
 } from '../../../contracts/types';
 import { api, request, errorMessage } from './bridge';
 import SettingsPanel from './components/SettingsPanel';
 import Capture from './components/CaptureWindow';
-import ReviewResults from './components/ReviewResults';
 import DocumentReader from './components/reader/DocumentReader';
 import { locateCitation, type DocumentTarget } from './components/reader/citationTarget';
 import { reportMarkdown } from './report';
 import MaterialPanel from './components/MaterialPanel';
-import ReviewPreview from './components/ReviewPreview';
 import Icon from './components/Icon';
 import ToolRail from './components/ToolRail';
 import ReviewComposer from './components/ReviewComposer';
 import ReviewStart from './components/ReviewStart';
 import SessionPanel from './components/SessionPanel';
-import SessionHistory from './components/SessionHistory';
+import Conversation from './components/Conversation';
 import NewSessionDialog from './components/NewSessionDialog';
 import './floating.css';
 
@@ -52,7 +50,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [highlight, setHighlight] = useState<Citation | null>(null);
   const [documentTarget, setDocumentTarget] = useState<DocumentTarget | null>(null);
-  const [history, setHistory] = useState<{ user: string; result: Review | string }[]>([]);
+  const [conversation, setConversation] = useState<ConversationEntry[]>([]);
   const [tokens, setTokens] = useState(0);
   const [shellAction, setShellAction] = useState<ShellAction | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -75,6 +73,10 @@ export default function App() {
       if (event.event === 'engine_closed') {
         setRecoverable(false);
         setError('本地处理服务已退出。请重新打开应用；当前会话不会自动保存。');
+        return;
+      }
+      if (event.event === 'conversation') {
+        setConversation((old) => upsert(old, event.data));
         return;
       }
       if (event.request_id !== task.current) return;
@@ -222,10 +224,6 @@ export default function App() {
       setResult(value);
       setRecoverable(false);
       setDocuments(value.documents || []);
-      setHistory((old) => [
-        ...old,
-        { user: submitted, result: value.review || value.question || '' },
-      ]);
       setQuestion('');
     }, '正在准备审查');
     task.current = null;
@@ -254,7 +252,7 @@ export default function App() {
     setDocuments([]);
     setShowOriginal(false);
     setResult(null);
-    setHistory([]);
+    setConversation([]);
     setConsent(false);
     setRelated(false);
     setSelected('');
@@ -271,6 +269,14 @@ export default function App() {
     if (busy) return;
     setInputVisible(true);
     setShellAction(action);
+  }
+  function showSource(id: string) {
+    setDocumentTarget(null);
+    setShowOriginal(true);
+    setSelected(id);
+    setHighlight(null);
+    setInputVisible(false);
+    expand(true);
   }
 
   const phaseLabel = busy
@@ -351,37 +357,39 @@ export default function App() {
               }, '正在转换所选 PDF 页面')
             }
             onCapture={() => setCaptureOpen(true)}
-            onSelect={(id) => {
-              setShowOriginal(true);
-              setSelected(id);
-              setHighlight(null);
-              setInputVisible(false);
-              expand(true);
-            }}
+            onSelect={showSource}
             onRemove={removeSource}
             action={shellAction}
             onActionHandled={() => setShellAction(null)}
           />
           <section className="review-pane">
             <div className="workspace">
+              <Conversation
+                entries={conversation}
+                active={!inputVisible}
+                sources={sources}
+                onSource={showSource}
+                onCitation={showCitation}
+                onExport={(turnResult) =>
+                  api
+                    ?.exportReport(
+                      reportMarkdown(
+                        turnResult,
+                        sources.filter((source) =>
+                          turnResult.coverage.some((item) => item.source_id === source.id),
+                        ),
+                        modelLabel,
+                      ),
+                    )
+                    .catch((e) => setError(errorMessage(e)))
+                }
+              />
               {!busy &&
                 result &&
                 sources.some(
                   (source) => !result.coverage.some((item) => item.source_id === source.id),
                 ) && <p className="small muted">已添加新材料，继续审查后更新结论。</p>}
-              {sources.length > 0 && (
-                <div className="source-context">
-                  <Icon name="file" size={14} />
-                  <span title={currentSource?.title || sources[0].title}>
-                    {currentSource?.title || sources[0].title}
-                  </span>
-                  <button onClick={() => setInputVisible(true)}>
-                    {sources.length} 份材料
-                    <Icon name="chevron" size={12} />
-                  </button>
-                </div>
-              )}
-              {busy ? (
+              {busy && (
                 <div className="review-progress" role="status">
                   <span className="progress-track" />
                   <h2>{progress || '正在处理'}</h2>
@@ -392,23 +400,10 @@ export default function App() {
                     </span>
                   )}
                 </div>
-              ) : !result ? (
-                <ReviewStart sources={sources} onInput={inputAction} onFiles={addFiles} />
-              ) : !expanded ? (
-                <ReviewPreview result={result} onExpand={() => expand(true)} />
-              ) : (
-                <ReviewResults
-                  result={result}
-                  busy={false}
-                  onCitation={showCitation}
-                  onExport={() =>
-                    api
-                      ?.exportReport(reportMarkdown(result, sources, modelLabel))
-                      .catch((e) => setError(errorMessage(e)))
-                  }
-                />
               )}
-              {!busy && expanded && <SessionHistory history={history} onCitation={showCitation} />}
+              {!busy && !conversation.length && (
+                <ReviewStart sources={sources} onInput={inputAction} onFiles={addFiles} />
+              )}
             </div>
             {sources.length > 0 && (
               <ReviewComposer
@@ -422,7 +417,7 @@ export default function App() {
                 busy={busy}
                 canCancel={!!task.current}
                 result={result}
-                hasHistory={!!history.length}
+                hasHistory={conversation.some((entry) => entry.kind === 'assistant')}
                 recoverable={recoverable}
                 onRestart={() => review(undefined, true)}
                 onReview={() => review()}
@@ -467,13 +462,13 @@ export default function App() {
       {sessionOpen && (
         <SessionPanel
           view={{ question, selected, showOriginal, expanded }}
-          hasSession={!!sources.length || !!history.length}
+          hasSession={!!sources.length || !!conversation.length}
           close={() => setSessionOpen(false)}
           restored={(session) => {
             setSources(session.sources);
             setDocuments(session.documents);
             setResult(session.result);
-            setHistory(session.history);
+            setConversation(session.conversation);
             setQuestion(session.view.question);
             setSelected(session.view.selected || session.sources[0]?.id || '');
             setShowOriginal(session.view.showOriginal);

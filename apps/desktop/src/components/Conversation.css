@@ -1,0 +1,102 @@
+.conversation {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.conversation-entry {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.message-author {
+  margin-bottom: 8px;
+  font-size: 10px;
+  color: #7b827b;
+}
+.conversation-user,
+.conversation-materials {
+  align-self: flex-end;
+  width: fit-content;
+  max-width: 92%;
+}
+.conversation-user .message-author,
+.conversation-materials .message-author {
+  text-align: right;
+}
+.conversation-user .message-text {
+  padding: 12px 15px;
+  border-radius: 12px 12px 3px 12px;
+  background: #edf1e9;
+  color: #344a3a;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.message-text {
+  white-space: pre-wrap;
+}
+.message-materials {
+  display: grid;
+  gap: 8px;
+}
+.message-material {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid #dfe6d9;
+  border-radius: 10px;
+  background: #f5f7f1;
+}
+.message-material > span {
+  flex: 1;
+  min-width: 0;
+}
+.message-material > .icon {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: #78876e;
+}
+.message-material strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+.message-material small {
+  display: block;
+  margin-top: 4px;
+  font-size: 10px;
+  color: #7b827b;
+  overflow-wrap: anywhere;
+}
+.message-material p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #69765f;
+}
+.conversation-assistant {
+  border-bottom: 1px solid #e5e9e2;
+  padding-bottom: 8px;
+}
+.conversation-notice {
+  font-size: 11px;
+  color: #8b7b50;
+  border-left: 2px solid #c0ad74;
+  padding-left: 10px;
+}
+.conversation-latest {
+  position: sticky;
+  bottom: 0;
+  align-self: center;
+  margin-top: -10px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  box-shadow: 0 2px 6px #10261d12;
+  font-size: 11px;
+}

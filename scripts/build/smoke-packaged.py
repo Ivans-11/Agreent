@@ -41,6 +41,9 @@ with tempfile.TemporaryDirectory() as directory:
             )
             process.stdin.flush()
             reply = json.loads(process.stdout.readline())
+            while "event" in reply:
+                reply = json.loads(process.stdout.readline())
+            assert reply.get("id") == identifier, reply
             assert "result" in reply, reply
             if identifier == "file":
                 assert reply["result"]["blocks"][0]["text"] == source.read_text(

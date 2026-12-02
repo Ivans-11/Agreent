@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 
 FORMAT = "agreement-agent-session"
-VERSION = 1
+VERSION = 2
 MAX_UNPACKED = 512 * 1024 * 1024
 
 

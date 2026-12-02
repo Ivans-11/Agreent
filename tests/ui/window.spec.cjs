@@ -21,18 +21,23 @@ async function setup(page, options = {}) {
       token_budget: 60000,
     };
     window.calls = [];
+    let event;
+    const record = (data) =>
+      event({ event: 'conversation', data: { id: crypto.randomUUID(), ...data } });
     window.agreement = {
       request: async (id, method, params) => {
         window.calls.push({ method, params });
         if (method === 'review') {
           if (options.reviewError) throw new Error('模型暂时不可用');
-          return {
+          const result = {
             status: 'waiting',
             question: '通过哪个渠道购买？',
             coverage: [],
             tokens: 20,
             estimated: false,
           };
+          record({ kind: 'assistant', result });
+          return result;
         }
         if (method === 'add_image') return { ...source, kind: 'image' };
         return { version: 'test', platform: 'darwin' };
@@ -42,7 +47,10 @@ async function setup(page, options = {}) {
         settings = value;
         return { persisted: false };
       },
-      onEvent: () => () => {},
+      onEvent: (callback) => {
+        event = callback;
+        return () => {};
+      },
       getWindowPermissions: async () => ({
         platform: 'darwin',
         application: !options.permissionDenied,

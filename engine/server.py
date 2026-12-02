@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from copy import deepcopy
 import json
 from pathlib import Path
 import sys
+from uuid import uuid4
 
 from .agent import Agent
 from .provider import ModelConfig, Provider, ProviderError
@@ -19,6 +21,7 @@ class Server:
     def __init__(self):
         self.sources = {}
         self.history = []
+        self.conversation = []
         self.active: dict[str, asyncio.Task] = {}
         self.mutations = asyncio.Lock()
         self.review_id = None
@@ -43,6 +46,11 @@ class Server:
                 "data": data,
             }
         )
+
+    async def record(self, request_id, kind, **content):
+        entry = deepcopy({"id": uuid4().hex, "kind": kind, **content})
+        self.conversation.append(entry)
+        await self.event(request_id, "conversation", entry)
 
     async def process(self, request):
         request_id = request["id"]
@@ -102,6 +110,7 @@ class Server:
                             self.runs,
                             self.last_question,
                             view,
+                            self.conversation,
                         ) = restored
                         self.pending_review = (
                             (self.last_agent, self.last_question)
@@ -114,7 +123,7 @@ class Server:
                             if self.last_agent
                             else [],
                             "result": self.last_result,
-                            "history": self.history,
+                            "conversation": self.conversation,
                             "recoverable": bool(self.pending_review),
                             "view": view,
                             "tokens": self.last_agent.tokens if self.last_agent else 0,
@@ -165,6 +174,14 @@ class Server:
                 self.last_result = None
                 self.review_id = request_id
                 try:
+                    await self.record(
+                        request_id,
+                        "user",
+                        text=question or (
+                            "重新审查已提交的材料" if restart else
+                            "继续审查" if continuation else "审查已提交的材料"
+                        ),
+                    )
                     result = await agent.run(question, self.history)
                     self.last_result = result
                     self.history.append(
@@ -173,6 +190,7 @@ class Server:
                             "result": result.get("review") or result.get("question"),
                         }
                     )
+                    await self.record(request_id, "assistant", result=result)
                 except BaseException:
                     if agent.messages:
                         self.pending_review = (agent, original_question)
@@ -183,6 +201,9 @@ class Server:
                                 "tokens": agent.tokens,
                             },
                         )
+                    await self.record(
+                        request_id, "notice", text="本轮未完成，可继续处理；此前的输入与结果已保留。"
+                    )
                     raise
                 finally:
                     from .session_state import checkpoint
@@ -210,6 +231,16 @@ class Server:
                     raise ValueError("请先停止当前审查，再修改材料。")
                 async with self.mutations:
                     result = await self.mutate(method, params)
+                    if method.startswith("add_"):
+                        materials = result if isinstance(result, list) else [result]
+                        await self.record(
+                            request_id,
+                            "materials",
+                            materials=[
+                                {key: source[key] for key in ("id", "title", "kind", "origin")}
+                                for source in materials
+                            ],
+                        )
             else:
                 raise ValueError("未知请求方法。")
             await self.send({"id": request_id, "result": result})
@@ -265,6 +296,7 @@ class Server:
         if method == "clear":
             self.sources.clear()
             self.history.clear()
+            self.conversation.clear()
             self.pending_review = None
             self.last_agent, self.last_result, self.last_question = None, None, ""
             self.runs.clear()

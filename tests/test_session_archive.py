@@ -86,6 +86,11 @@ async def test_archive_restores_agent_sources_results_and_continuation(
     assert "result" in imported_sent[-1], imported_sent[-1]
     loaded = imported_sent[-1]["result"]
     assert loaded["recoverable"] and loaded["view"]["question"] == "继续核查"
+    assert loaded["conversation"] == original.conversation
+    assert [entry["kind"] for entry in loaded["conversation"]] == [
+        "materials", "user", "assistant" if finished else "notice"
+    ]
+    assert loaded["conversation"][0]["materials"][0]["title"] == material.name
     restored = imported.sources[source.id]
     assert restored.original == source.original and restored.image == source.image
     assert (
@@ -156,6 +161,7 @@ async def test_adding_materials_after_restore_continues_same_agent(
     documents = deepcopy(agent.documents)
     history = deepcopy(current.history)
     previous_result = current.last_result
+    previous_conversation = deepcopy(current.conversation)
 
     window = text_source("退款按付款渠道规定办理。", "新选协议窗口", kind="window")
     window.window_target = {"handle": 7, "allow_scroll": True}
@@ -180,12 +186,16 @@ async def test_adding_materials_after_restore_continues_same_agent(
     assert current.last_agent is agent and current.pending_review[0] is agent
     assert agent.messages == messages and agent.documents == documents
     assert current.history == history and current.last_result == previous_result
+    assert current.conversation[:len(previous_conversation)] == previous_conversation
+    assert [entry["kind"] for entry in current.conversation[-3:]] == ["materials"] * 3
+    assert current.conversation[-3]["materials"][0]["id"] == window.id
 
     # A save immediately after adding materials must also preserve the continuation.
     saved = snapshot(current, {})
     restored = restore(saved, None)
     assert len(restored[0]) == 4 and restored[1].documents == documents
     assert restored[1].messages[: len(messages)] == messages
+    assert restored[-1] == current.conversation
     plan = organize_call(window)
     plan["tool_calls"][0]["function"]["arguments"] = json.dumps(
         {
@@ -215,6 +225,9 @@ async def test_adding_materials_after_restore_continues_same_agent(
     assert next(s for s in state["materials"] if s["id"] == window.id)["has_window"]
     assert all(agent.documents[key] == value for key, value in documents.items())
     assert "additional" in agent.documents and len(current.history) == len(history) + 1
+    assert current.conversation[-2]["text"] == "继续核查退款"
+    assert current.conversation[-1]["result"] == current.last_result
+    assert current.conversation[:len(previous_conversation)] == previous_conversation
     await invoke(current, "remove_source", source_id=added.id)
     assert current.last_agent is agent and len(current.sources) == 3
     await invoke(current, "remove_source", source_id=source.id)
@@ -229,6 +242,7 @@ async def test_adding_materials_after_restore_continues_same_agent(
     assert "request" in json.loads(fresh.requests[0][1]["content"])
     await invoke(current, "clear")
     assert not current.sources and not current.history and not current.runs
+    assert not current.conversation
     assert current.last_agent is None and current.pending_review is None
 
 
@@ -271,8 +285,9 @@ def test_archive_corruption_versions_and_plain_material_roundtrip(tmp_path):
         with pytest.raises(ValueError, match="校验"):
             load_archive(archive)
     manifest = json.loads(files["manifest.json"])
-    manifest["version"] = 99
-    with zipfile.ZipFile(archive, "w") as z:
-        z.writestr("manifest.json", json.dumps(manifest))
-    with pytest.raises(ValueError, match="版本"):
-        load_archive(archive)
+    for version in [1, 99]:
+        manifest["version"] = version
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("manifest.json", json.dumps(manifest))
+        with pytest.raises(ValueError, match="版本"):
+            load_archive(archive)

@@ -75,6 +75,8 @@ async function setup(page, markdown = false) {
     }
     let imported = 0;
     let event;
+    const record = (data) =>
+      event({ event: 'conversation', data: { id: crypto.randomUUID(), ...data } });
     window.agreement = {
       getSettings: async () => ({
         model: 'test',
@@ -95,12 +97,16 @@ async function setup(page, markdown = false) {
         return true;
       },
       request: async (id, method) => {
-        if (method === 'add_text') return sources[imported++];
+        if (method === 'add_text') {
+          const source = sources[imported++];
+          record({ kind: 'materials', materials: [source] });
+          return source;
+        }
         if (method === 'review') {
           sources
             .slice(2)
             .forEach((source) => event({ request_id: id, event: 'source', data: source }));
-          return {
+          const result = {
             status: 'completed',
             review: {
               summary: '已经整理会员协议与隐私政策。',
@@ -129,6 +135,8 @@ async function setup(page, markdown = false) {
             tokens: 100,
             estimated: false,
           };
+          record({ kind: 'assistant', result });
+          return result;
         }
         return {};
       },
@@ -143,7 +151,7 @@ async function setup(page, markdown = false) {
   }
   await page.getByLabel('同意将本次材料与问题发送给上述模型服务').check();
   await page.getByRole('button', { name: '开始审查', exact: true }).click();
-  await page.getByRole('button', { name: '查看全部', exact: true }).click();
+  await page.getByRole('button', { name: '展开', exact: true }).click();
   return page.getByRole('region', { name: '协议阅读区' });
 }
 
