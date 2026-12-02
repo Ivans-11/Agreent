@@ -73,6 +73,12 @@ export interface WindowChoice {
   name: string;
   thumbnail: string;
 }
+export interface WindowPermissions {
+  platform: string;
+  application: boolean | null;
+  engine: boolean | null;
+  screen_capture: boolean | null;
+}
 export interface Bridge {
   shell?: {
     get(): Promise<ShellState>;
@@ -93,6 +99,8 @@ export interface Bridge {
   getSettings(): Promise<Settings>;
   saveSettings(settings: Settings): Promise<{ persisted: boolean }>;
   listWindows(): Promise<WindowChoice[]>;
+  getWindowPermissions(): Promise<WindowPermissions>;
+  openAccessibilitySettings(): Promise<void>;
   captureWindow(id: string): Promise<{ data: string; name: string }>;
   bindWindow(
     id: string,

@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('agreement', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (value) => ipcRenderer.invoke('settings:save', value),
   listWindows: () => ipcRenderer.invoke('windows:list'),
+  getWindowPermissions: () => ipcRenderer.invoke('windows:permissions'),
+  openAccessibilitySettings: () => ipcRenderer.invoke('windows:accessibility-settings'),
   captureWindow: (id) => ipcRenderer.invoke('windows:capture', id),
   bindWindow: (id, allowScroll, allowInteract, allowCapture) =>
     ipcRenderer.invoke('windows:bind', id, allowScroll, allowInteract, allowCapture),

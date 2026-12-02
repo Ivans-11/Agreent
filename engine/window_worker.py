@@ -7,6 +7,19 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     try:
         request = json.loads(sys.stdin.readline())
+        if request.get("permissions"):
+            if sys.platform == "darwin":
+                import ApplicationServices as AX
+                import Quartz
+
+                result = {
+                    "accessibility": bool(AX.AXIsProcessTrusted()),
+                    "screen_capture": bool(Quartz.CGPreflightScreenCaptureAccess()),
+                }
+            else:
+                result = {"accessibility": None, "screen_capture": None}
+            print(json.dumps(result))
+            return
         result = (
             list_windows()
             if request.get("list")

@@ -60,7 +60,7 @@ class MacWindow:
         self.Quartz = Quartz
         if not AX.AXIsProcessTrusted():
             raise ValueError(
-                "需要辅助功能权限。请在系统设置 → 隐私与安全性 → 辅助功能中允许本应用后重试。"
+                "系统尚未授权当前运行的窗口读取进程。请在辅助功能设置中重新添加 /Applications/协议审查助手.app，开启后完全退出并重新打开应用；已开启的旧条目可能不对应当前版本。"
             )
         entries = (
             Quartz.CGWindowListCopyWindowInfo(

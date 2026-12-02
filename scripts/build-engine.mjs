@@ -32,4 +32,7 @@ const result = spawnSync(
 if (result.status !== 0) process.exit(result.status || 1);
 const { cp, rm } = await import('node:fs/promises');
 await rm('build/engine', { recursive: true, force: true });
-await cp('build/packaged/agreement-engine', 'build/engine', { recursive: true });
+await cp('build/packaged/agreement-engine', 'build/engine', {
+  recursive: true,
+  verbatimSymlinks: true,
+});

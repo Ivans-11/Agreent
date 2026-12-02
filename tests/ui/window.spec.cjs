@@ -43,6 +43,15 @@ async function setup(page, options = {}) {
         return { persisted: false };
       },
       onEvent: () => () => {},
+      getWindowPermissions: async () => ({
+        platform: 'darwin',
+        application: !options.permissionDenied,
+        engine: !options.permissionDenied,
+        screen_capture: true,
+      }),
+      openAccessibilitySettings: async () => {
+        window.calls.push({ method: 'settings' });
+      },
       listWindows: async () => [
         { id: 'window:7:0', name: '协议测试窗口', thumbnail: options.thumbnail || '' },
       ],
@@ -117,6 +126,30 @@ test('permission failure preserves selection and never starts model review', asy
   await expect(page.getByRole('status')).toContainText('辅助功能权限');
   await expect(page.getByRole('button', { name: '允许并开始审查' })).toBeEnabled();
   expect(await page.evaluate(() => window.calls.some((c) => c.method === 'review'))).toBe(false);
+});
+
+test('actual native permission denial is shown before starting, with settings and recheck', async ({
+  page,
+}) => {
+  await setup(page, { permissionDenied: true });
+  await expect(page.getByText('当前版本尚未获得辅助功能权限')).toBeVisible();
+  await expect(page.getByRole('button', { name: '允许并开始审查' })).toBeDisabled();
+  await page.getByRole('button', { name: '打开辅助功能设置' }).click();
+  expect(await page.evaluate(() => window.calls.some((c) => c.method === 'settings'))).toBe(true);
+  await page.evaluate(() => {
+    window.agreement.getWindowPermissions = async () => ({
+      platform: 'darwin',
+      application: true,
+      engine: true,
+      screen_capture: true,
+    });
+  });
+  await page.getByRole('button', { name: '重新检测' }).click();
+  await expect(page.getByText('当前版本尚未获得辅助功能权限')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '允许并开始审查' })).toBeEnabled();
+  expect(
+    await page.evaluate(() => window.calls.some((c) => ['bind', 'review'].includes(c.method))),
+  ).toBe(false);
 });
 
 test('model failure keeps bound material and question for retry', async ({ page }) => {

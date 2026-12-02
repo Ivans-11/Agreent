@@ -7,6 +7,7 @@ const {
   desktopCapturer,
   systemPreferences,
   session,
+  shell: systemShell,
 } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
@@ -182,6 +183,24 @@ function registerHandlers() {
       mode: 0o600,
     });
     return { persisted: !api_key || !!encrypted_key };
+  });
+  handle('windows:permissions', async () => {
+    if (process.platform !== 'darwin')
+      return { platform: process.platform, application: null, engine: null, screen_capture: null };
+    const native = await engine.request('window_permissions', {});
+    return {
+      platform: process.platform,
+      application: systemPreferences.isTrustedAccessibilityClient(false),
+      engine: native.accessibility,
+      screen_capture: native.screen_capture,
+    };
+  });
+  handle('windows:accessibility-settings', async () => {
+    if (process.platform !== 'darwin') return;
+    systemPreferences.isTrustedAccessibilityClient(true);
+    await systemShell.openExternal(
+      'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+    );
   });
   handle('windows:list', async () => {
     let choices;

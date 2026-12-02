@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Source, WindowChoice } from '../../../../contracts/types';
+import type { Source, WindowChoice, WindowPermissions } from '../../../../contracts/types';
 import { api, errorMessage } from '../bridge';
 import WindowSnapshot from './WindowSnapshot';
 import Icon from './Icon';
@@ -32,12 +32,24 @@ export default function Capture({
   const [question, setQuestion] = useState(initialQuestion);
   const [readOnly, setReadOnly] = useState(false);
   const [allowCapture, setAllowCapture] = useState(false);
+  const [permissions, setPermissions] = useState<WindowPermissions | null>(null);
+
+  async function checkPermissions() {
+    const status = await api?.getWindowPermissions?.();
+    if (status) setPermissions(status);
+    return status;
+  }
 
   async function refresh() {
     setBusy(true);
     setMessage('');
     try {
       if (!api) throw new Error('请在桌面应用中选择窗口。');
+      const status = await checkPermissions();
+      if (status?.engine === false && !status.screen_capture) {
+        setWindows([]);
+        return;
+      }
       const choices = await api.listWindows();
       setWindows(choices);
       if (!choices.length)
@@ -50,6 +62,11 @@ export default function Capture({
   }
   useEffect(() => {
     void refresh();
+    const recheck = () => {
+      void checkPermissions().catch(() => {});
+    };
+    window.addEventListener('focus', recheck);
+    return () => window.removeEventListener('focus', recheck);
   }, []);
 
   async function start() {
@@ -84,6 +101,30 @@ export default function Capture({
             ×
           </button>
         </div>
+        {permissions?.engine === false && (
+          <div className="notice window-permission" role="status">
+            <strong>当前版本尚未获得辅助功能权限</strong>
+            <p>
+              若设置中已经开启，请移除旧的“协议审查助手”，重新添加“应用程序”中的当前版本，开启后退出并重新打开本应用。
+            </p>
+            <p className="small">
+              应用授权：{permissions.application ? '已识别' : '未识别'} · 窗口读取：未授权
+            </p>
+            <div className="button-row">
+              <button
+                disabled={busy}
+                onClick={() =>
+                  api?.openAccessibilitySettings().catch((error) => setMessage(errorMessage(error)))
+                }
+              >
+                打开辅助功能设置
+              </button>
+              <button disabled={busy} onClick={refresh}>
+                重新检测
+              </button>
+            </div>
+          </div>
+        )}
         {!selected ? (
           <>
             <p className="muted">协议还没打开也可以，选好窗口后让助手继续查看。</p>
@@ -211,7 +252,11 @@ export default function Capture({
                           <p>已绑定窗口沿用各自允许的操作范围。</p>
                         </details>
                       )}
-                      <button className="primary" disabled={busy} onClick={start}>
+                      <button
+                        className="primary"
+                        disabled={busy || permissions?.engine === false}
+                        onClick={start}
+                      >
                         {busy ? '正在读取窗口…' : '允许并开始审查'}
                         <Icon name="arrow" size={15} />
                       </button>

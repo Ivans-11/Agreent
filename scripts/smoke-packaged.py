@@ -11,6 +11,12 @@ binary = Path(
     if len(sys.argv) > 1
     else "build/engine/agreement-engine" + (".exe" if sys.platform == "win32" else "")
 ).resolve()
+for item in binary.parent.rglob("*"):
+    if item.is_symlink():
+        assert item.resolve().is_relative_to(binary.parent), (
+            f"Packaged engine link escapes its directory: {item}"
+        )
+        assert item.exists(), f"Broken packaged engine link: {item}"
 with tempfile.TemporaryDirectory() as directory:
     source = Path(directory) / "协议.txt"
     source.write_text("取消续费后，剩余会员期限继续有效。", encoding="utf-8")

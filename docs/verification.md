@@ -2,6 +2,17 @@
 
 当前界面采用[悬浮工作面板](workspace-design.md)：工具侧栏、审查／材料视图、固定输入区和展开后的双栏对照。历史阅读样式 `00e2c92` 已由 `13fb23b` 撤回，相关测试与截图仅为历史记录。
 
+## macOS 辅助功能权限排查与验证范围更正（2026-12-02）
+
+- 用户正常启动应用时，系统拒绝窗口读取；TCC 日志将负责进程识别为 `Electron`，而授权列表客户端为 `org.agreementreview.desktop`。旧安装包只有原始 linker ad-hoc 签名，未绑定 Info.plist 和资源。授权中的 cdhash 与该程序相同，因此不能将本次原因简单归为更新后指纹变化。
+- 既有从 OrbStack 启动的窗口测试，其 TCC responsible process 实为 OrbStack。历史测试证明原生操作和工具链可运行，但不能证明 Finder 正常启动时应用自身已获授权；此前的验收缺少这一项。
+- 默认开发包改用完整 ad-hoc 签名，并新增正常 LaunchServices 启动的权限检查脚本。窗口入口分别检查应用与实际读取进程，提供设置跳转与重新检测。该本地签名不等于 Developer ID 签名／公证，也不保证跨更新保留权限。
+- 完整签名暴露内置引擎的 18 处链接被 Node 文件复制转为开发目录绝对路径；改为保留相对符号链接，并在打包引擎检查中拒绝逃逸或损坏链接。
+- 共享 Python 测试 41 项通过；窗口界面测试 7 项通过，新增真实权限状态显示、阻止未授权启动、设置跳转与重新检测。没有修改 TCC 数据库或系统保护。
+- 修正后的安装包通过 `codesign --verify --deep --strict`，签名标识为 `org.agreementreview.desktop`，Info.plist 和资源已绑定；打包引擎在源码外运行通过，符号链接均位于包内。
+- 新版安装后，以 LaunchServices 正常启动检测到 `application=false`、`engine=false`。用户在辅助功能中重新添加并开启当前应用，并在本机确认钥匙串访问后，再次正常启动得到 `application=true`、`engine=true`、`screen_capture=false`。TCC 日志中的 responsible identifier 已为 `org.agreementreview.desktop`；该次结果不依赖 OrbStack 的授权。
+- 签名变化也触发了钥匙串访问确认；应用曾等待系统 `SecItemCopyMatching` 调用，确认后恢复。没有输出或重写用户密钥。上一版保留在 Mac 项目 `backups/mac-pre-permissions-1356f06/`。
+
 ## 窗口审查入口简化（2026-12-02）
 
 - 默认流程改为选择窗口、点击“允许并开始审查”；关注点可空，按钮前说明操作范围和模型接收方。选择本身不触发绑定或模型调用。只读与截图辅助收进读取选项；单张截屏／裁剪独立保留。

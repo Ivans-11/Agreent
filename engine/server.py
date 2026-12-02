@@ -53,6 +53,13 @@ class Server:
                     {"list": True},
                     timeout=15,
                 )
+            elif method == "window_permissions":
+                result = await run_worker(
+                    "engine.window_worker",
+                    "--window-operation",
+                    {"permissions": True},
+                    timeout=15,
+                )
             elif method == "cancel":
                 target = self.active.get(params.get("request_id"))
                 if target and target is not asyncio.current_task():
