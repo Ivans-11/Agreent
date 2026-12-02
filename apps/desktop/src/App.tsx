@@ -8,6 +8,7 @@ import SourcePreview from './components/SourcePreview';
 import { reportMarkdown } from './report';
 import MaterialPanel from './components/MaterialPanel';
 import ReviewPreview from './components/ReviewPreview';
+import Icon from './components/Icon';
 import './floating.css';
 
 export default function App() {
@@ -189,17 +190,27 @@ export default function App() {
 
   return (
     <div
-      className={`app-shell floating-panel ${expanded ? 'expanded' : 'compact'} ${inputVisible ? 'show-input' : ''}`}
+      className={`app-shell floating-panel ${expanded ? 'expanded' : 'compact'} ${inputVisible ? 'show-input' : ''} ${result ? 'has-result' : ''}`}
     >
       <header>
         <div className="brand">
+          <span className="brand-mark">
+            <Icon name="mark" size={20} />
+          </span>
           <h1>协议审查</h1>
         </div>
         <div className="header-actions">
-          <button disabled={busy} onClick={() => setSettingsOpen(true)}>
-            模型设置
+          <button
+            aria-label="模型设置"
+            title="模型设置"
+            disabled={busy}
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Icon name="settings" size={17} />
           </button>
           <button
+            aria-label="清空会话"
+            title="清空会话"
             disabled={busy || !sources.length}
             onClick={() =>
               perform(async () => {
@@ -212,27 +223,41 @@ export default function App() {
               }, '清理会话')
             }
           >
-            清空会话
+            <Icon name="trash" size={17} />
           </button>
-          <button className="panel-control" onClick={() => expand(!expanded)}>
-            {expanded ? '收起' : '展开'}
+          <button
+            className="panel-control"
+            aria-label={expanded ? '收起' : '展开'}
+            title={expanded ? '收起' : '展开'}
+            onClick={() => expand(!expanded)}
+          >
+            <Icon name={expanded ? 'collapse' : 'expand'} size={17} />
           </button>
-          <button className="panel-control" onClick={() => api?.shell?.hide()}>
-            隐藏
+          <button
+            className="panel-control"
+            aria-label="隐藏"
+            title="隐藏（Esc）"
+            onClick={() => api?.shell?.hide()}
+          >
+            <Icon name="close" size={17} />
           </button>
         </div>
       </header>
       <div className="floating-toolbar">
         <button disabled={busy} onClick={() => inputAction('file')}>
+          <Icon name="file" size={15} />
           文件
         </button>
         <button disabled={busy} onClick={() => inputAction('url')}>
+          <Icon name="url" size={15} />
           链接
         </button>
         <button disabled={busy} onClick={() => inputAction('text')}>
+          <Icon name="text" size={15} />
           文本
         </button>
         <button disabled={busy} onClick={() => inputAction('capture')}>
+          <Icon name="capture" size={15} />
           窗口
         </button>
         <span className="model-status" title={modelLabel}>
@@ -346,6 +371,7 @@ export default function App() {
               ) : (
                 <button className="primary" disabled={!sources.length || !consent} onClick={review}>
                   {conversation.length ? '继续审查' : '开始审查'}
+                  <Icon name="arrow" size={16} />
                 </button>
               )}
             </div>

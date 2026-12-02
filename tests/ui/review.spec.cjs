@@ -112,7 +112,7 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await page.getByRole('button', { name: '开始审查', exact: true }).click();
     await expect(page.getByRole('button', { name: '查看全部', exact: true })).toBeVisible();
     await page.setViewportSize({ width: 460, height: 640 });
-    await page.screenshot({ path: 'test-results/floating-preview.png' });
+    await page.screenshot({ path: 'test-results/floating-preview.png', animations: 'disabled' });
     await page.getByRole('button', { name: '查看全部', exact: true }).click();
     await page.setViewportSize({ width: 1120, height: 780 });
     await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toBeVisible();
@@ -126,7 +126,11 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await page.getByRole('button', { name: '收起', exact: true }).click();
     await expect(page.getByRole('button', { name: '查看全部', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '查看全部', exact: true }).click();
-    await page.screenshot({ path: 'test-results/desktop-review.png', fullPage: true });
+    await page.screenshot({
+      path: 'test-results/desktop-review.png',
+      fullPage: true,
+      animations: 'disabled',
+    });
     await page.getByRole('button', { name: '清空会话', exact: true }).click();
     await expect(page.locator('.source-item')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '开始审查', exact: true })).toBeDisabled();

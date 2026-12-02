@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ShellState, ShellAction } from '../../../contracts/types';
+import Icon from './components/Icon';
+import './theme.css';
 import './launcher.css';
 
 function Launcher() {
@@ -39,28 +41,44 @@ function Launcher() {
     >
       {state.menuOpen && (
         <nav aria-label="协议审查操作">
-          <button disabled={state.phase === 'busy'} onClick={() => open('file')}>
-            上传文件
-          </button>
-          <button disabled={state.phase === 'busy'} onClick={() => open('url')}>
-            输入链接
-          </button>
-          <button disabled={state.phase === 'busy'} onClick={() => open('text')}>
-            粘贴文本
-          </button>
-          <button disabled={state.phase === 'busy'} onClick={() => open('capture')}>
-            捕捉窗口
-          </button>
-          <hr />
-          <button onClick={() => open('preview')}>
-            {state.phase === 'busy' ? '查看进度' : '查看审查'}
-          </button>
-          <button onClick={() => open('settings')}>模型设置</button>
+          <div className="palette-heading">
+            <span>添加协议</span>
+            <span className="palette-caption">选择来源</span>
+          </div>
+          <div className="palette-inputs">
+            <button disabled={state.phase === 'busy'} onClick={() => open('file')}>
+              <Icon name="file" size={23} />
+              上传文件
+            </button>
+            <button disabled={state.phase === 'busy'} onClick={() => open('url')}>
+              <Icon name="url" size={23} />
+              输入链接
+            </button>
+            <button disabled={state.phase === 'busy'} onClick={() => open('text')}>
+              <Icon name="text" size={23} />
+              粘贴文本
+            </button>
+            <button disabled={state.phase === 'busy'} onClick={() => open('capture')}>
+              <Icon name="capture" size={23} />
+              捕捉窗口
+            </button>
+          </div>
+          <div className="palette-footer">
+            <button onClick={() => open('preview')}>
+              <span className={`phase-indicator ${state.phase}`} />
+              {state.phase === 'busy' ? '查看进度' : '查看审查'}
+              <Icon name="arrow" size={15} />
+            </button>
+            <button aria-label="模型设置" title="模型设置" onClick={() => open('settings')}>
+              <Icon name="settings" />
+            </button>
+          </div>
         </nav>
       )}
       <button
         className={`handle ${state.phase}`}
         aria-label="协议审查悬浮入口"
+        aria-expanded={state.menuOpen}
         title="点击展开 · 拖动移动 · 右键退出"
         onMouseEnter={() => {
           clearHover();
@@ -96,15 +114,7 @@ function Launcher() {
           shell?.drag('end');
         }}
       >
-        <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true">
-          <path
-            d="M6 3.5h8l4 4V21H6zM14 3.5V8h4M9 12h6M9 16h4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <Icon name="mark" size={25} />
         {state.phase !== 'idle' && <span className="status-dot" />}
       </button>
     </div>

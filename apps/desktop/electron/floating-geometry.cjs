@@ -1,5 +1,5 @@
 const HANDLE = 56;
-const MENU = { width: 184, height: 310 };
+const MENU = { width: 268, height: 338 };
 const clamp = (value, min, max) => Math.max(min, Math.min(value, Math.max(min, max)));
 
 function launcherBounds(anchor, area, open) {
