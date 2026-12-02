@@ -59,6 +59,26 @@ TOOLS = [
         ["source_id"],
     ),
     tool(
+        "observe_window",
+        "观察用户已选窗口，返回可操作控件编号、观察ID和新材料。screenshot=true 时另取窗口图片，需要用户允许且模型支持视觉。只使用最新观察；没有可用控件时请用户手动操作，不猜坐标。",
+        {"source_id": {"type": "string"}, "screenshot": {"type": "boolean"}},
+        ["source_id", "screenshot"],
+    ),
+    tool(
+        "interact_window",
+        "对最新观察中的协议控件点击、展开、收起或滚动，自动重新观察并返回新材料。使用观察ID及控件ID，操作共限8次。不得同意、付款、删除或跨窗口操作。",
+        {
+            "source_id": {"type": "string"},
+            "observation_id": {"type": "string"},
+            "element_id": {"type": "string"},
+            "action": {
+                "type": "string",
+                "enum": ["click", "expand", "collapse", "scroll_down", "scroll_up"],
+            },
+        },
+        ["source_id", "observation_id", "element_id", "action"],
+    ),
+    tool(
         "ask_user",
         "缺失关键使用条件时向用户提问并结束本轮，用户回答后继续。",
         {"question": {"type": "string", "maxLength": 1000}},

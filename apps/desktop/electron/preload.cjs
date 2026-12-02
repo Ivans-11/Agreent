@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('agreement', {
   saveSettings: (value) => ipcRenderer.invoke('settings:save', value),
   listWindows: () => ipcRenderer.invoke('windows:list'),
   captureWindow: (id) => ipcRenderer.invoke('windows:capture', id),
-  bindWindow: (id, allowScroll) => ipcRenderer.invoke('windows:bind', id, allowScroll),
+  bindWindow: (id, allowScroll, allowInteract, allowCapture) =>
+    ipcRenderer.invoke('windows:bind', id, allowScroll, allowInteract, allowCapture),
   exportReport: (content) => ipcRenderer.invoke('report:export', content),
 });

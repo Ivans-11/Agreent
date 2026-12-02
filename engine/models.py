@@ -40,6 +40,12 @@ class Source(BaseModel):
             "allow_scroll": bool(
                 self.window_target and self.window_target.get("allow_scroll")
             ),
+            "allow_interact": bool(
+                self.window_target and self.window_target.get("allow_interact")
+            ),
+            "allow_capture": bool(
+                self.window_target and self.window_target.get("allow_capture")
+            ),
         }
 
 

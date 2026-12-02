@@ -46,6 +46,13 @@ class Server:
         try:
             if method == "ping":
                 result = {"version": "0.1.0", "platform": sys.platform}
+            elif method == "list_windows":
+                result = await run_worker(
+                    "engine.window_worker",
+                    "--window-operation",
+                    {"list": True},
+                    timeout=15,
+                )
             elif method == "cancel":
                 target = self.active.get(params.get("request_id"))
                 if target and target is not asyncio.current_task():
@@ -183,7 +190,11 @@ class Server:
             from .window_tools import bind_window
 
             source = await bind_window(
-                params["window_id"], params["title"], params.get("allow_scroll") is True
+                params["window_id"],
+                params["title"],
+                params.get("allow_scroll") is True,
+                params.get("allow_interact") is True,
+                params.get("allow_capture") is True,
             )
         elif method == "add_file":
             path = Path(params["path"])

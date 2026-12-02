@@ -170,22 +170,30 @@ function registerHandlers() {
     return { persisted: !api_key || !!encrypted_key };
   });
   handle('windows:list', async () => {
+    let choices;
     if (
       process.platform === 'darwin' &&
-      systemPreferences.getMediaAccessStatus('screen') === 'denied'
-    )
-      throw new Error('请在系统设置 → 隐私与安全性 → 屏幕录制中允许本应用，然后重启应用。');
-    const choices = await desktopCapturer.getSources({
-      types: ['window'],
-      thumbnailSize: { width: 360, height: 220 },
-      fetchWindowIcons: false,
-    });
+      systemPreferences.getMediaAccessStatus('screen') !== 'granted'
+    ) {
+      choices = (await engine.request('list_windows', {})).windows;
+    } else {
+      const captured = await desktopCapturer.getSources({
+        types: ['window'],
+        thumbnailSize: { width: 360, height: 220 },
+        fetchWindowIcons: false,
+      });
+      choices = captured.map((x) => ({
+        id: x.id,
+        name: x.name,
+        thumbnail: x.thumbnail.toDataURL(),
+      }));
+    }
     windowChoices = new Map(
       choices.filter((x) => !shell?.isOwnWindow(x.id)).map((x) => [x.id, x.name]),
     );
     return choices
       .filter((x) => windowChoices.has(x.id))
-      .map((x) => ({ id: x.id, name: x.name, thumbnail: x.thumbnail.toDataURL() }));
+      .map((x) => ({ id: x.id, name: x.name, thumbnail: x.thumbnail }));
   });
   handle('windows:capture', async (id) => {
     if (!windowChoices.has(id)) throw new Error('请重新选择窗口');
@@ -198,18 +206,15 @@ function registerHandlers() {
       throw new Error('窗口已关闭、改变或无法捕获，请重新选择');
     return { data: selected.thumbnail.toDataURL(), name: selected.name };
   });
-  handle('windows:bind', async (id, allowScroll) => {
+  handle('windows:bind', async (id, allowScroll, allowInteract, allowCapture) => {
     if (!windowChoices.has(id)) throw new Error('请重新选择窗口');
-    const choices = await desktopCapturer.getSources({
-      types: ['window'],
-      thumbnailSize: { width: 1, height: 1 },
-    });
-    const selected = choices.find((x) => x.id === id && x.name === windowChoices.get(id));
-    if (!selected) throw new Error('窗口已发生变化，请重新选择');
+    // The native adapter validates the selected ID, title, process and geometry during binding.
     return engine.request('add_window', {
       window_id: id,
-      title: selected.name,
+      title: windowChoices.get(id),
       allow_scroll: allowScroll === true,
+      allow_interact: allowInteract === true,
+      allow_capture: allowCapture === true,
     });
   });
   handle('report:export', async (content) => {

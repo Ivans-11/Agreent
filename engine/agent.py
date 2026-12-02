@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import json
 from pathlib import Path
 
@@ -10,6 +9,7 @@ from .provider import ProviderError, context_size
 from .models import Review, Source, validate_citations, ensure_capacity
 from .sources import fetch_url
 from .tool_schema import TOOLS
+from .window_session import WindowSession, WINDOW_TOOLS
 
 
 class Agent:
@@ -22,7 +22,7 @@ class Agent:
         self.tokens = 0
         self.token_estimated = False
         self.related_count = 0
-        self.window_steps = 0
+        self.windows = WindowSession(sources, emit, self.read)
 
     def coverage(self):
         return [
@@ -61,10 +61,7 @@ class Agent:
             t
             for t in TOOLS
             if (self.allow_related or t["function"]["name"] != "fetch_related_document")
-            and (
-                has_window
-                or t["function"]["name"] not in {"read_window", "scroll_window"}
-            )
+            and (has_window or t["function"]["name"] not in WINDOW_TOOLS)
         ]
         calls = 0
         missing_tool_calls = 0
@@ -180,6 +177,8 @@ class Agent:
         raise ValueError("本轮分析未能在限制内完成。请聚焦一个问题后重试。")
 
     async def execute(self, name, args):
+        if name in WINDOW_TOOLS:
+            return await self.windows.execute(name, args)
         if name == "fetch_related_document":
             if not self.allow_related:
                 raise ValueError("用户未启用关联协议读取")
@@ -197,51 +196,6 @@ class Agent:
             await self.emit("source", source.model_dump())
             return source.overview(), None
         source = self.sources[args["source_id"]]
-        if name in {"read_window", "scroll_window"}:
-            from .window_tools import window_operation, window_source
-
-            if not source.window_target:
-                raise ValueError("只能读取用户已经绑定的窗口")
-            if name == "scroll_window":
-                if not source.window_target.get("allow_scroll"):
-                    raise ValueError("用户未允许滚动此窗口")
-                if self.window_steps >= 8:
-                    raise ValueError("达到本轮 8 次滚动上限，请用户补充文件或手动继续")
-                await self.emit(
-                    "progress", {"message": f"正在向下滚动《{source.title}》的协议区域"}
-                )
-                await window_operation(source.window_target, scroll=True)
-                self.window_steps += 1
-                await asyncio.sleep(0.3)
-            else:
-                await self.emit(
-                    "progress", {"message": f"正在继续读取《{source.title}》窗口"}
-                )
-            result = await window_operation(source.window_target)
-            snapshot = window_source(result)
-            snapshot.window_target = source.window_target
-            existing = next(
-                (
-                    s
-                    for s in self.sources.values()
-                    if s.kind == "window"
-                    and s.sha256 == snapshot.sha256
-                    and s.window_target == snapshot.window_target
-                ),
-                None,
-            )
-            if existing:
-                return {
-                    "unchanged": True,
-                    "source": existing.overview(),
-                    "note": "文字未变化，不能据此确认已到协议末尾。",
-                }, None
-            if len(self.sources) >= 12:
-                raise ValueError("材料版本达到上限，请用户补充文件后另开审查")
-            ensure_capacity(self.sources, snapshot)
-            self.sources[snapshot.id] = snapshot
-            await self.emit("source", snapshot.model_dump())
-            return snapshot.overview(), None
         if name == "read_source":
             start, count = args["start"], args["count"]
             if (

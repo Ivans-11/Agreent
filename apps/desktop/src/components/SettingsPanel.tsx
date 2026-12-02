@@ -40,7 +40,8 @@ export default function SettingsPanel({ close, saved }: { close: () => void; sav
           </button>
         </div>
         <p className="muted">
-          使用支持工具调用的 OpenAI 兼容接口。审查图片还需要模型支持视觉输入。
+          使用支持工具调用的 OpenAI
+          兼容接口。窗口文字与控件操作可用文字模型；查看图片或重新截图还需要视觉能力。未配置模型时仍可添加、预览材料。
         </p>
         <form onSubmit={save}>
           <label>

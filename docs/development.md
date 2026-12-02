@@ -11,6 +11,7 @@
 | Agent 循环与工具执行 | `engine/agent.py`、`engine/tool_schema.py` |
 | 数据与引用检查 | `engine/models.py` |
 | 材料获取与原生适配 | `engine/sources.py`、`engine/windows.py` 及对应 worker |
+| 窗口观察与操作 | `engine/window_session.py` 管理会话，`window_policy.py` 校验，`window_macos.py` / `window_win32.py` 实现平台操作 |
 | 子进程取消与回收 | `engine/workers.py` |
 
 只有一套 Agent 循环。新模型通过兼容协议接入，不复制整套处理逻辑；新输入转换为同一 `Source` / `Block` 结构。新工具的权限检查放在实际执行处，不能只写在提示词里。窗口读取失败不另起一套分析流程，用户改交截图后仍进入同一个 Agent。

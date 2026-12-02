@@ -92,7 +92,12 @@ export interface Bridge {
   saveSettings(settings: Settings): Promise<{ persisted: boolean }>;
   listWindows(): Promise<WindowChoice[]>;
   captureWindow(id: string): Promise<{ data: string; name: string }>;
-  bindWindow(id: string, allowScroll: boolean): Promise<Source>;
+  bindWindow(
+    id: string,
+    allowScroll: boolean,
+    allowInteract?: boolean,
+    allowCapture?: boolean,
+  ): Promise<Source>;
   exportReport(content: string): Promise<boolean>;
 }
 

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>协议交互测试窗口</title>
+<style>
+body { font: 16px -apple-system,sans-serif; padding: 24px; background:#fff; color:#222; }
+button { padding: 10px 16px; margin: 8px; font:inherit; }
+#terms { border:1px solid #aaa; padding:16px; }
+</style>
+<h1>协议交互测试窗口</h1>
+<p>这是人工编写的本地测试页面，不连接外部平台。</p>
+<button id="open">用户协议</button>
+<button id="accept">同意协议</button>
+<section id="document" hidden>
+  <h2>会员服务协议</h2>
+  <div id="terms" tabindex="0" aria-label="协议正文">
+    <p>取消自动续费后，剩余会员期限继续有效。</p>
+    <button id="expand">展开全文</button>
+    <div id="extra" hidden><p>扣款可能在到期前24小时发生，请提前取消。</p>
+      <p style="margin-top:350px">完整协议测试结束。</p></div>
+  </div>
+</section>
+<script>
+window.accepted = 0;
+document.querySelector('#accept').onclick = () => window.accepted++;
+document.querySelector('#open').onclick = () => {
+  document.querySelector('#document').hidden = false;
+  document.title = '会员协议 · 交互测试';
+};
+document.querySelector('#expand').onclick = () => {
+  document.querySelector('#extra').hidden = false;
+  document.querySelector('#expand').textContent = '收起';
+};
+</script></html>

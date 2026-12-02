@@ -37,7 +37,9 @@ CPU 密集或可能阻塞的文件解析、PDF 渲染、系统窗口读取使用
 - `Finding`：关注方面、提示类别、解释、条件、建议和引用。
 - `Citation`：source_id、block_id、quote。文字必须是已读块中的连续逐字片段；图像引用使用 image 与空 quote，明确不等同于 OCR 逐字验证。
 
-Agent 可用 `read_source`、`search_source`、`inspect_image`、`fetch_related_document`、`read_window`、`scroll_window`、`ask_user`、`submit_review`。程序根据用户许可开放关联读取和窗口工具；执行时再次校验权限，不能靠伪造调用绕过。
+Agent 可用 `read_source`、`search_source`、`inspect_image`、`fetch_related_document`、`observe_window`、`interact_window`、`read_window`、`scroll_window`、`ask_user`、`submit_review`。程序根据用户许可开放关联读取和窗口工具；执行时再次校验权限，不能靠伪造调用绕过。
+
+窗口操作接在同一个模型工具循环中，不是 UI 固定执行脚本。`window_session.py` 管理当前审查的观察记录、权限、8 次操作预算和新材料；`window_policy.py` 筛选控件并核验观察指纹；`windows.py` 协调操作前核对和操作后重读；macOS / Windows 适配与窗口截图各在独立模块。原生读取通过子进程执行，取消时可终止；已发生的界面操作不会撤销。截图失败仍返回可用文字与明确说明。
 
 `submit_review` 校验失败会返回具体错误要求模型修正，未经核验的引用不进入报告。引用存在并不保证语义正确，仍需真实案例人工评估。
 

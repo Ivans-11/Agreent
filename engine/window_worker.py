@@ -1,16 +1,24 @@
 import json
 import sys
-from .windows import operate
+from .windows import operate, list_windows
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     try:
         request = json.loads(sys.stdin.readline())
-        result = operate(
-            request["target"],
-            bind=request.get("bind", False),
-            scroll=request.get("scroll", False),
+        result = (
+            list_windows()
+            if request.get("list")
+            else operate(
+                request["target"],
+                bind=request.get("bind", False),
+                scroll=request.get("scroll", False),
+                action=request.get("action"),
+                expected=request.get("expected"),
+                element_id=request.get("element_id"),
+                screenshot=request.get("screenshot", False),
+            )
         )
     except ValueError as exc:
         result = {"error": str(exc)}

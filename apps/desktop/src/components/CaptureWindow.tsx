@@ -16,6 +16,8 @@ export default function Capture({
   const [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [windowId, setWindowId] = useState('');
   const [allowScroll, setAllowScroll] = useState(false);
+  const [allowInteract, setAllowInteract] = useState(false);
+  const [allowCapture, setAllowCapture] = useState(false);
   const start = useRef<{ x: number; y: number } | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   useEffect(() => {
@@ -36,7 +38,12 @@ export default function Capture({
   async function choose(id: string) {
     setBusy(true);
     try {
-      setSnapshot(await api!.captureWindow(id));
+      const choice = windows.find((w) => w.id === id);
+      setSnapshot(
+        choice?.thumbnail
+          ? await api!.captureWindow(id)
+          : { data: '', name: choice?.name || '所选窗口' },
+      );
       setWindowId(id);
       setRect(null);
       setMessage('');
@@ -47,7 +54,7 @@ export default function Capture({
     }
   }
   async function submit() {
-    if (!snapshot) return;
+    if (!snapshot?.data) return;
     setBusy(true);
     try {
       let data = snapshot.data;
@@ -95,7 +102,8 @@ export default function Capture({
           </button>
         </div>
         <p className="muted">
-          只捕获所选窗口当前可见内容。截图先在本地预览，开始审查后才发送给模型。
+          选定窗口后，可只提交截图，或允许 Agent
+          自主读取、打开协议和翻阅。开始审查前不会发送给模型。
         </p>
         {message && (
           <p className="notice" role="status">
@@ -106,64 +114,82 @@ export default function Capture({
           <div className="window-grid">
             {windows.map((w) => (
               <button disabled={busy} key={w.id} onClick={() => choose(w.id)}>
-                <img src={w.thumbnail} alt="" />
+                {w.thumbnail ? (
+                  <img src={w.thumbnail} alt="" />
+                ) : (
+                  <span className="muted">窗口文字与控件</span>
+                )}
                 <span>{w.name}</span>
               </button>
             ))}
           </div>
         ) : (
           <>
-            <p className="small">
-              拖动框选要保留的协议区域，避开账号、订单或其他个人信息。未框选时保留整张截图。
-            </p>
-            <div
-              className="capture-image"
-              onPointerDown={(e) => {
-                if (busy) return;
-                const bounds = e.currentTarget.getBoundingClientRect();
-                start.current = { x: e.clientX - bounds.left, y: e.clientY - bounds.top };
-                setRect(null);
-                e.currentTarget.setPointerCapture(e.pointerId);
-              }}
-              onPointerMove={(e) => {
-                if (!start.current) return;
-                const bounds = e.currentTarget.getBoundingClientRect();
-                const x = Math.max(0, Math.min(bounds.width, e.clientX - bounds.left)),
-                  y = Math.max(0, Math.min(bounds.height, e.clientY - bounds.top));
-                setRect({
-                  x: Math.min(x, start.current.x),
-                  y: Math.min(y, start.current.y),
-                  w: Math.abs(x - start.current.x),
-                  h: Math.abs(y - start.current.y),
-                });
-              }}
-              onPointerUp={() => {
-                start.current = null;
-              }}
-            >
-              <img ref={imageRef} src={snapshot.data} alt="准备提交的窗口截图" draggable={false} />
-              {rect && (
+            {snapshot.data ? (
+              <>
+                <p className="small">
+                  拖动框选要保留的协议区域，避开账号、订单或其他个人信息。未框选时保留整张截图。
+                </p>
                 <div
-                  className="crop-rect"
-                  style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
-                />
-              )}
-            </div>
+                  className="capture-image"
+                  onPointerDown={(e) => {
+                    if (busy) return;
+                    const bounds = e.currentTarget.getBoundingClientRect();
+                    start.current = { x: e.clientX - bounds.left, y: e.clientY - bounds.top };
+                    setRect(null);
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  }}
+                  onPointerMove={(e) => {
+                    if (!start.current) return;
+                    const bounds = e.currentTarget.getBoundingClientRect();
+                    const x = Math.max(0, Math.min(bounds.width, e.clientX - bounds.left)),
+                      y = Math.max(0, Math.min(bounds.height, e.clientY - bounds.top));
+                    setRect({
+                      x: Math.min(x, start.current.x),
+                      y: Math.min(y, start.current.y),
+                      w: Math.abs(x - start.current.x),
+                      h: Math.abs(y - start.current.y),
+                    });
+                  }}
+                  onPointerUp={() => {
+                    start.current = null;
+                  }}
+                >
+                  <img
+                    ref={imageRef}
+                    src={snapshot.data}
+                    alt="准备提交的窗口截图"
+                    draggable={false}
+                  />
+                  {rect && (
+                    <div
+                      className="crop-rect"
+                      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+                    />
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="notice small">
+                未开启屏幕录制，仍可通过辅助功能读取“{snapshot.name}”的文字与控件。
+              </p>
+            )}
             <div className="button-row">
               <button disabled={busy} onClick={() => setSnapshot(null)}>
                 重新选择
               </button>
-              <button disabled={busy} onClick={() => setRect(null)}>
+              <button disabled={busy || !snapshot.data} onClick={() => setRect(null)}>
                 取消框选
               </button>
-              <button className="primary" disabled={busy} onClick={submit}>
+              <button className="primary" disabled={busy || !snapshot.data} onClick={submit}>
                 {busy ? '读取中…' : '添加这份截图'}
               </button>
             </div>
-            <details className="coverage">
-              <summary>允许 Agent 继续读取这个窗口</summary>
+            <details className="coverage" open={!snapshot.data || undefined}>
+              <summary>让 Agent 继续读取与操作这个窗口</summary>
               <p>
-                读取范围是整个所选窗口的可访问文字，框选仅对截图生效。此方式依赖系统辅助功能权限和应用控件支持。
+                范围是整个所选窗口，框选仅对上方截图生效。Agent
+                可读取控件文字；勾选后还可滚动、打开协议入口或展开条款。需要系统辅助功能权限和应用控件支持。
               </p>
               <label className="check">
                 <input
@@ -172,14 +198,38 @@ export default function Capture({
                   disabled={busy}
                   onChange={(e) => setAllowScroll(e.target.checked)}
                 />
-                同时允许向下滚动唯一协议区域（每轮最多 8 次）
+                允许滚动协议区域
               </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={allowInteract}
+                  disabled={busy}
+                  onChange={(e) => setAllowInteract(e.target.checked)}
+                />
+                允许点击协议入口、展开条款和翻页
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={allowCapture}
+                  disabled={busy}
+                  onChange={(e) => setAllowCapture(e.target.checked)}
+                />
+                允许重新截图并发送给模型（需要视觉能力）
+              </label>
+              <p className="small muted">
+                每轮最多 8
+                次操作，可随时停止。不代你同意、付款或提交表单。打开新窗口后需要重新选择。
+              </p>
               <button
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
                   try {
-                    submitted(await api!.bindWindow(windowId, allowScroll));
+                    submitted(
+                      await api!.bindWindow(windowId, allowScroll, allowInteract, allowCapture),
+                    );
                     close();
                   } catch (e) {
                     setMessage(errorMessage(e));

@@ -363,7 +363,7 @@ async def test_window_changed_content_becomes_new_immutable_source(monkeypatch):
     sources = {source.id: source}
     agent = Agent(sources, None, emit)
     result, _ = await agent.execute("read_window", {"source_id": source.id})
-    assert len(sources) == 2 and result["id"] != source.id
+    assert len(sources) == 2 and result["source"]["id"] != source.id
     assert sources[source.id].blocks[0].text == "第一屏协议"
     result, _ = await agent.execute("read_window", {"source_id": source.id})
     assert result["unchanged"] and len(sources) == 2
