@@ -289,7 +289,7 @@ async function inspector(portNumber) {
       const {BrowserWindow,app}=__visualElectron;app.setAccessibilitySupportEnabled(true);
       const win=new BrowserWindow({width:650,height:600,webPreferences:{sandbox:true,nodeIntegration:false,contextIsolation:true}});
       win.webContents.setWindowOpenHandler(()=>({action:'allow',overrideBrowserWindowOptions:{width:650,height:600,webPreferences:{sandbox:true,nodeIntegration:false,contextIsolation:true}}}));
-      await win.loadFile(${JSON.stringify(path.resolve('tests/fixtures/window-visual.html'))});win.show();win.focus();
+      await win.loadFile(${JSON.stringify(path.resolve('tests/native/fixtures/window-visual.html'))});win.show();win.focus();
       const b=win.getBounds(),c=win.getContentBounds();return {id:win.getMediaSourceId(),title:win.getTitle(),point:[(c.x-b.x+150)/b.width,(c.y-b.y+145)/b.height]};
     })()`);
     if (sourceCheck) {

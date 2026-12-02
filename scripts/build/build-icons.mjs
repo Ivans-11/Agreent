@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const output = path.join(root, 'resources/icons');
 await mkdir(output, { recursive: true });
 const svg = await readFile(path.join(root, 'apps/desktop/assets/brand.svg'), 'utf8');

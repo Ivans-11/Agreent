@@ -14,14 +14,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     outputs:
-      build_run_id: ${{ steps.reuse.outputs.run_id }}
+      reused: ${{ steps.reuse.outputs.reused }}
+      missing: ${{ steps.reuse.outputs.missing }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - name: Require a matching version tag
-        run: node scripts/release-artifacts.mjs check-tag
+        run: node scripts/release/release-artifacts.mjs check-tag
       - name: Find or wait for tested main packages
         id: reuse
         uses: actions/github-script@v7
@@ -29,22 +30,23 @@ jobs:
           SIGNED_MAC: ${{ vars.MACOS_SIGNED_RELEASE == 'true' && 'true' || 'false' }}
         with:
           script: |
-            const { reusableBuild } = require('./scripts/reuse-build.cjs');
+            const { reusableBuild } = require('./scripts/release/reuse-build.cjs');
             const { stdout } = await exec.getExecOutput('git', ['rev-parse', 'HEAD']);
-            const runId = await reusableBuild({
+            const plan = await reusableBuild({
               github, ...context.repo, sha: stdout.trim(),
               signed: process.env.SIGNED_MAC === 'true', log: core.info,
             });
-            core.setOutput('run_id', runId);
-            await core.summary.addRaw(runId
-              ? `Reusing installers from Actions run ${runId} for ${stdout.trim()}.`
-              : 'No reusable main packages; this release will build and test its own installers.'
-            ).write();
+            core.setOutput('reused', JSON.stringify(plan.reused));
+            core.setOutput('missing', JSON.stringify(plan.missing));
+            await core.summary.addHeading('Platform build plan')
+              .addCodeBlock(JSON.stringify({ commit: stdout.trim(), ...plan }, null, 2), 'json')
+              .write();
   build:
     needs: version
-    if: needs.version.outputs.build_run_id == ''
+    if: needs.version.outputs.missing != '[]'
     uses: ./.github/workflows/build.yml
     with:
+      targets: ${{ needs.version.outputs.missing }}
       signed_mac: ${{ vars.MACOS_SIGNED_RELEASE == 'true' }}
     secrets:
       MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
@@ -64,15 +66,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - uses: actions/download-artifact@v4
+      - name: Download Windows x64 installers
+        uses: actions/download-artifact@v4
         with:
-          pattern: installers-*-${{ vars.MACOS_SIGNED_RELEASE == 'true' && 'signed' || 'unsigned' }}
+          name: installers-win-x64-unsigned
           path: release-assets
-          merge-multiple: true
           github-token: ${{ github.token }}
-          run-id: ${{ needs.version.outputs.build_run_id || github.run_id }}
+          run-id: ${{ fromJSON(needs.version.outputs.reused)['win-x64'] || github.run_id }}
+      - name: Download Mac arm64 installers
+        uses: actions/download-artifact@v4
+        with:
+          name: installers-mac-arm64-${{ vars.MACOS_SIGNED_RELEASE == 'true' && 'signed' || 'unsigned' }}
+          path: release-assets
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(needs.version.outputs.reused)['mac-arm64'] || github.run_id }}
+      - name: Download Mac x64 installers
+        uses: actions/download-artifact@v4
+        with:
+          name: installers-mac-x64-${{ vars.MACOS_SIGNED_RELEASE == 'true' && 'signed' || 'unsigned' }}
+          path: release-assets
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(needs.version.outputs.reused)['mac-x64'] || github.run_id }}
       - name: Check installers and create checksums and release notes
-        run: node scripts/release-artifacts.mjs prepare
+        run: node scripts/release/release-artifacts.mjs prepare
         env:
           AGREEMENT_SIGN_MAC: ${{ vars.MACOS_SIGNED_RELEASE == 'true' && 'true' || 'false' }}
       - name: Publish all installers together

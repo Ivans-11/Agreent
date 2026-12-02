@@ -1,7 +1,7 @@
 node_modules
-dist
-build
-release
+/dist/
+/build/
+/release/
 .venv
 package-lock.json
 test-results

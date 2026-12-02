@@ -4,4 +4,4 @@
 
 修改 SVG 后运行 `npm run build:icons`，并提交三种格式的产物。生成使用开发依赖 Playwright 和项目 Python 环境中的 Pillow；需要已安装 Chromium，也可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定浏览器。普通打包直接使用已提交的图标，无需重复生成。
 
-macOS 使用 ICNS，Windows 使用 ICO，Linux 和开发版 Dock 使用 PNG。保留透明边缘，不附带任务状态圆点。
+macOS 使用 ICNS，Windows 使用 ICO，Linux 和开发版 Dock 使用 PNG。

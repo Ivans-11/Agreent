@@ -13,13 +13,13 @@
   "author": "Agreement Agent Team",
   "main": "apps/desktop/electron/main.cjs",
   "scripts": {
-    "format": "prettier --write apps contracts scripts/*.mjs tests/*.cjs tests/ui/*.cjs *.json *.mjs *.cjs",
-    "dev": "node scripts/dev.mjs",
+    "format": "prettier --write apps contracts scripts tests *.json *.mjs *.cjs",
+    "dev": "node scripts/dev/dev.mjs",
     "dev:web": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
-    "build:icons": "node scripts/build-icons.mjs",
+    "build:icons": "node scripts/build/build-icons.mjs",
     "test": "node --test tests/*.test.cjs",
-    "build:engine": "node scripts/build-engine.mjs",
+    "build:engine": "node scripts/build/build-engine.mjs",
     "dist": "npm run build && npm run build:engine && electron-builder",
     "dist:dir": "npm run build && npm run build:engine && electron-builder --dir"
   },

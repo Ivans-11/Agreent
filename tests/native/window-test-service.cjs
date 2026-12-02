@@ -1,7 +1,7 @@
 // Deterministic local tool-calling service: checks integration, not model intelligence.
 const { createServer } = require('node:http');
 const assert = require('node:assert/strict');
-const { EngineBridge } = require('../apps/desktop/electron/bridge.cjs');
+const { EngineBridge } = require('../../apps/desktop/electron/bridge.cjs');
 
 async function createWindowTestService() {
   let step = 0;

@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      targets:
+        type: string
+        default: '[{"runner":"windows-2022","platform":"win","arch":"x64"},{"runner":"macos-15","platform":"mac","arch":"arm64"},{"runner":"macos-15-intel","platform":"mac","arch":"x64"}]'
       signed_mac:
         type: boolean
         default: false
@@ -19,24 +22,38 @@ on:
         required: false
   push:
     branches: [main]
+    paths-ignore:
+      - README.md
+      - CHANGELOG.md
+      - resources/icons/README.md
+      - .gitignore
+      - .prettierignore
+      - .prettierrc.json
+      - .github/workflows/**
+      - scripts/release/**
+      - scripts/dev/**
+      - tests/native/**
   pull_request:
+    paths-ignore:
+      - README.md
+      - CHANGELOG.md
+      - resources/icons/README.md
+      - .gitignore
+      - .prettierignore
+      - .prettierrc.json
+      - .github/workflows/**
+      - scripts/release/**
+      - scripts/dev/**
+      - tests/native/**
 permissions:
   contents: read
 jobs:
   desktop:
+    name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-2022
-            platform: win
-            arch: x64
-          - runner: macos-15
-            platform: mac
-            arch: arm64
-          - runner: macos-15-intel
-            platform: mac
-            arch: x64
+        include: ${{ fromJSON(inputs.targets || '[{"runner":"windows-2022","platform":"win","arch":"x64"},{"runner":"macos-15","platform":"mac","arch":"arm64"},{"runner":"macos-15-intel","platform":"mac","arch":"x64"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +80,7 @@ jobs:
       - name: Package engine
         run: npm run build:engine
       - name: Package desktop
-        run: node scripts/package-desktop.mjs
+        run: node scripts/build/package-desktop.mjs
         env:
           AGREEMENT_SIGN_MAC: ${{ inputs.signed_mac && runner.os == 'macOS' && 'true' || 'false' }}
           CSC_LINK: ${{ inputs.signed_mac && runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
@@ -71,7 +88,7 @@ jobs:
           APPLE_ID: ${{ inputs.signed_mac && runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ inputs.signed_mac && runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ inputs.signed_mac && runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
-      - run: python scripts/smoke-packaged.py
+      - run: python scripts/build/smoke-packaged.py
       - name: Verify macOS bundle
         if: runner.os == 'macOS'
         shell: bash
@@ -87,7 +104,8 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: installers-${{ matrix.platform }}-${{ matrix.arch }}-${{ inputs.signed_mac && 'signed' || 'unsigned' }}
+          name: installers-${{ matrix.platform }}-${{ matrix.arch }}-${{ inputs.signed_mac && matrix.platform == 'mac' && 'signed' || 'unsigned' }}
+          overwrite: true
           path: |
             release/*.exe
             release/*.dmg

@@ -64,7 +64,7 @@ npx playwright test
 node scripts/setup.mjs --package
 ```
 
-自动化测试使用人工材料和固定模型响应验证工程行为，不代表真实模型的分析质量。
+自动化测试覆盖材料读取、工具调用、会话恢复和界面交互，使用本地测试材料与模拟模型响应。
 
 </details>
 
@@ -72,29 +72,34 @@ node scripts/setup.mjs --package
 <summary>源码结构</summary>
 
 ```text
-apps/desktop/   Electron 外壳与 React 界面
-engine/         Agent、模型接口、工具、平台适配与协议分析指引
-contracts/      界面数据及桥接类型
-scripts/        开发、打包与验证脚本
-tests/          引擎、IPC 和界面测试
-resources/      安装包图标
+apps/desktop/     Electron 外壳与 React 界面
+engine/           Agent、模型接口、工具、平台适配与协议分析指引
+contracts/        界面数据及桥接类型
+scripts/setup.mjs  统一安装、测试与构建入口
+scripts/build/    引擎与安装包构建、浏览器打包、图标生成及产物验证
+scripts/release/   发布产物复用、校验清单与更新说明生成
+scripts/dev/       开发启动与真实模型调试
+tests/            引擎与桌面通信自动化测试
+tests/ui/         浏览器界面自动化测试
+tests/native/     需本机桌面／系统权限的手动验证及示例页面
+resources/        安装包图标
 ```
 
 </details>
 
 ## 发布
 
-推送 `main` 或提交 PR 会运行测试并生成构建产物；推送与 `package.json` 版本一致的标签（如 `v0.1.0`）触发发布。所有平台构建成功后，自动创建预发布 Release，附 Windows x64、Mac arm64 / x64 安装包及 SHA-256 校验清单。
+`main` 和 PR 中涉及应用、测试或构建的变更会触发 CI；跳过路径见 [build.yml](.github/workflows/build.yml)。标签发布会复用同一提交的可用安装包，缺失的平台自动补建。Actions 产物保留 14 天。
 
-标签发布优先复用**同一提交**在 `main` 上通过测试的三平台安装包，不再重复测试和打包；构建仍在运行时会等待。产物保留 14 天，没有成功构建、产物缺失或过期时会重新构建。PR 产物不用于发布；启用 Mac 签名与公证后，发布会单独构建，因为 `main` 默认生成未公证的包。
+发布前更新 `package.json` 版本，在 [CHANGELOG.md](CHANGELOG.md) 添加对应的 `## [版本号]` 条目，并提交。随后推送 main 和同版本标签，例如：
 
 ```bash
 git push origin main
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.2
+git push origin v0.1.2
 ```
 
-默认无需证书或额外 Secrets。更新版本时先用 `npm version <版本号> --no-git-tag-version` 修改并提交版本文件；已发布标签不重复使用。工作流见 [release.yml](.github/workflows/release.yml)。
+可用 `npm version <版本号> --no-git-tag-version` 同步更新版本文件。所有平台就绪后，[发布工作流](.github/workflows/release.yml) 会创建预发布 Release，附更新说明、安装包和 SHA-256 校验清单。已发布标签请勿重复使用。默认采用未公证的测试包，无需配置证书。
 
 <details>
 <summary>可选：Mac Developer ID 签名与公证</summary>

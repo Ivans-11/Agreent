@@ -14,7 +14,7 @@ from engine.sources import parse_file
 async def main():
     if len(sys.argv) < 2:
         raise SystemExit(
-            "用法：python scripts/live-review.py 协议文件 [问题]；先配置 AGREEMENT_BASE_URL、AGREEMENT_MODEL、AGREEMENT_API_KEY。材料将发往该服务。"
+            "用法：python scripts/dev/live-review.py 协议文件 [问题]；先配置 AGREEMENT_BASE_URL、AGREEMENT_MODEL、AGREEMENT_API_KEY。材料将发往该服务。"
         )
     base_url, model = (
         os.environ.get("AGREEMENT_BASE_URL", ""),

@@ -2,8 +2,8 @@
 .env.*
 !.env.example
 node_modules/
-dist/
-release/
+/dist/
+/release/
 release-assets/
 release-notes.md
 .venv/
@@ -13,7 +13,7 @@ __pycache__/
 .DS_Store
 local-data/
 logs/
-build/
+/build/
 *.egg-info/
 playwright-report/
 test-results/

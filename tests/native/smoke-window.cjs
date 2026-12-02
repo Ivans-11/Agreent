@@ -25,7 +25,7 @@ const { checkWindowStart } = require('./smoke-window-ui.cjs');
       window.show();
       window.focus();
       return { id: window.getMediaSourceId(), title: window.getTitle() };
-    }, path.resolve('tests/fixtures/window-reader.html'));
+    }, path.resolve('tests/native/fixtures/window-reader.html'));
     let page, panel;
     for (let attempt = 0; attempt < 100; attempt++) {
       page = app.windows().find((p) => p.url().endsWith('window-reader.html'));
@@ -51,7 +51,7 @@ const { checkWindowStart } = require('./smoke-window-ui.cjs');
     );
     const result = await new Promise((resolve, reject) => {
       const executable = process.env.AGREEMENT_DESKTOP_EXECUTABLE;
-      const child = spawn(python, ['scripts/smoke-window.py'], {
+      const child = spawn(python, ['tests/native/smoke-window.py'], {
         stdio: ['pipe', 'pipe', 'pipe'],
         env: {
           ...process.env,

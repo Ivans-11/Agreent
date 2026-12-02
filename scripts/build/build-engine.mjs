@@ -25,7 +25,7 @@ const result = spawnSync(
     'engine',
     '--collect-submodules',
     'engine',
-    'scripts/engine-entry.py',
+    'scripts/build/engine-entry.py',
   ],
   { stdio: 'inherit' },
 );
