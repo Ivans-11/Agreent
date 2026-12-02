@@ -1,0 +1,130 @@
+const { test, expect } = require('@playwright/test');
+const { createServer } = require('node:http');
+const path = require('node:path');
+const { EngineBridge } = require('../../apps/desktop/electron/bridge.cjs');
+
+test('real UI and Python engine: submit, tool loop, citation, follow-up, export, clear', async ({
+  page,
+}) => {
+  // Scripted model endpoint tests orchestration, never real model accuracy.
+  const provider = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const payload = JSON.parse(body);
+    const material = JSON.parse(payload.messages.find((m) => m.role === 'user').content)
+      .materials[0];
+    const read = payload.messages.find((m) => m.role === 'tool');
+    const name = read ? 'submit_review' : 'read_source';
+    const args = read
+      ? {
+          summary: '取消自动续费后，剩余会员仍在有效期内可用。',
+          findings: [
+            {
+              category: '收费与退款',
+              level: '一般说明',
+              title: '取消续费不影响已购期限',
+              explanation: '协议允许继续使用已付费的会员权益。',
+              conditions: '已购买的有效期尚未结束。',
+              suggestion: '如不想下期扣费，可取消自动续费。',
+              citations: [
+                {
+                  source_id: material.id,
+                  block_id: 'b1',
+                  quote: JSON.parse(read.content).blocks[0].text,
+                },
+              ],
+            },
+          ],
+          uncertainties: [],
+        }
+      : { source_id: material.id, start: 0, count: 12 };
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              tool_calls: [
+                {
+                  id: 'call-1',
+                  type: 'function',
+                  function: { name, arguments: JSON.stringify(args) },
+                },
+              ],
+            },
+          },
+        ],
+        usage: { total_tokens: 200 },
+      }),
+    );
+  });
+  await new Promise((resolve) => provider.listen(0, '127.0.0.1', resolve));
+  const settings = {
+    base_url: `http://127.0.0.1:${provider.address().port}/v1`,
+    model: 'protocol-test-double',
+    max_tokens: 4000,
+    token_budget: 60000,
+  };
+  const python =
+    process.env.AGREEMENT_PYTHON ||
+    path.resolve('.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const engine = new EngineBridge(python, ['-m', 'engine'], { cwd: path.resolve('.') }, (event) => {
+    page
+      .evaluate(
+        (value) => window.dispatchEvent(new CustomEvent('engine-test-event', { detail: value })),
+        event,
+      )
+      .catch(() => {});
+  });
+  let exported = '';
+  await page.exposeFunction('engineRequest', (id, method, params) =>
+    engine.request(method, method === 'review' ? { ...params, config: settings } : params, id),
+  );
+  await page.exposeFunction('exportRecord', (content) => {
+    exported = content;
+    return true;
+  });
+  await page.addInitScript((settings) => {
+    window.agreement = {
+      request: (...args) => window.engineRequest(...args),
+      getSettings: async () => ({ ...settings, api_key: '', secure_storage: false }),
+      exportReport: (content) => window.exportRecord(content),
+      onEvent: (callback) => {
+        const listener = (e) => callback(e.detail);
+        window.addEventListener('engine-test-event', listener);
+        return () => window.removeEventListener('engine-test-event', listener);
+      },
+    };
+  }, settings);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  try {
+    await page.goto('/');
+    await page.screenshot({ path: 'test-results/desktop-empty.png', fullPage: true });
+    const text = '取消自动续费后，已经支付的会员权益在剩余有效期内仍然有效。';
+    await page.getByLabel('协议正文').fill(text);
+    await page.getByRole('button', { name: '添加文字', exact: true }).click();
+    await expect(page.locator('.source-item')).toHaveCount(1);
+    await page.getByLabel('同意将本次材料与问题发送给上方配置的模型服务').check();
+    await page.getByLabel('你的用途或关注点').fill('取消续费之后还能使用吗？');
+    await page.getByRole('button', { name: '开始审查', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toBeVisible();
+    await page.getByRole('button', { name: '原文依据 1 ↗' }).click();
+    await expect(page.locator('mark')).toHaveText(text);
+    await page.getByLabel('你的用途或关注点').fill('请结合剩余有效期再解释一次。');
+    await page.getByRole('button', { name: '继续审查', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toBeVisible();
+    await page.getByRole('button', { name: '导出记录', exact: true }).click();
+    await expect.poll(() => exported).toContain(text);
+    await page.screenshot({ path: 'test-results/desktop-review.png', fullPage: true });
+    await page.getByRole('button', { name: '清空会话', exact: true }).click();
+    await expect(page.locator('.source-item')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '开始审查', exact: true })).toBeDisabled();
+    expect(errors).toEqual([]);
+  } finally {
+    engine.stop();
+    provider.closeAllConnections();
+    await new Promise((resolve) => provider.close(resolve));
+  }
+});

@@ -1,0 +1,92 @@
+export interface Block {
+  id: string;
+  text: string;
+  page: number | null;
+}
+export interface Source {
+  id: string;
+  title: string;
+  kind: string;
+  origin: string;
+  acquired_at: string;
+  sha256: string;
+  blocks: Block[];
+  links: string[];
+  warnings: string[];
+  completeness: string;
+  image: string | null;
+}
+export interface Citation {
+  source_id: string;
+  block_id: string;
+  quote: string;
+}
+export interface Finding {
+  category: string;
+  level: '需重点关注' | '需要确认' | '一般说明';
+  title: string;
+  explanation: string;
+  conditions: string;
+  suggestion: string;
+  citations: Citation[];
+}
+export interface Review {
+  summary: string;
+  findings: Finding[];
+  uncertainties: string[];
+}
+export interface Coverage {
+  source_id: string;
+  title: string;
+  read: number;
+  total: number;
+  completeness: string;
+  warnings: string[];
+}
+export interface Result {
+  status: 'completed' | 'waiting';
+  review?: Review;
+  question?: string;
+  coverage: Coverage[];
+  tokens: number;
+  estimated: boolean;
+}
+export interface Settings {
+  base_url: string;
+  model: string;
+  api_key: string;
+  max_tokens: number;
+  token_budget: number;
+  has_key?: boolean;
+  secure_storage?: boolean;
+}
+export interface EngineEvent {
+  event: string;
+  request_id?: string;
+  seq?: number;
+  data: any;
+}
+export interface WindowChoice {
+  id: string;
+  name: string;
+  thumbnail: string;
+}
+export interface Bridge {
+  request(id: string, method: string, params: unknown): Promise<any>;
+  onEvent(callback: (event: EngineEvent) => void): () => void;
+  pickFile(requestId: string): Promise<Source | null>;
+  importDroppedFile(file: File, requestId: string): Promise<Source>;
+  pickPdfPages(pages: number[], requestId: string): Promise<Source[]>;
+  getSettings(): Promise<Settings>;
+  saveSettings(settings: Settings): Promise<{ persisted: boolean }>;
+  listWindows(): Promise<WindowChoice[]>;
+  captureWindow(id: string): Promise<{ data: string; name: string }>;
+  bindWindow(id: string, allowScroll: boolean): Promise<Source>;
+  exportReport(content: string): Promise<boolean>;
+}
+
+declare global {
+  interface Window {
+    agreement?: Bridge;
+  }
+}

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agreement-agent-engine"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "httpx>=0.28,<0.29",
+  "aiohttp>=3.11,<4",
+  "pydantic>=2.10,<3",
+  "beautifulsoup4>=4.12,<5",
+  "pypdf>=5,<7",
+  "python-docx>=1.1,<2",
+  "Pillow>=11,<13",
+  "pypdfium2>=4.30,<6",
+  "playwright>=1.55,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "pytest-asyncio>=0.25,<2", "pyinstaller>=6.12,<7"]
+windows = ["pywinauto>=0.6.9,<0.7; sys_platform == 'win32'"]
+macos = ["pyobjc-core>=12,<13; sys_platform == 'darwin'", "pyobjc-framework-Cocoa>=12,<13; sys_platform == 'darwin'", "pyobjc-framework-ApplicationServices>=12,<13; sys_platform == 'darwin'", "pyobjc-framework-Quartz>=12,<13; sys_platform == 'darwin'"]
+
+[tool.setuptools.packages.find]
+include = ["engine*"]
+
+[tool.setuptools.package-data]
+engine = ["guidance.md"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

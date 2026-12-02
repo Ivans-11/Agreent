@@ -1,0 +1,92 @@
+{
+  "name": "agreement-agent",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.12"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8",
+    "tar": "^8.0.2"
+  },
+  "description": "软件协议审查桌面助手",
+  "author": "Agreement Agent Team",
+  "main": "apps/desktop/electron/main.cjs",
+  "scripts": {
+    "format": "prettier --write apps contracts scripts/*.mjs tests/*.cjs tests/ui/*.cjs *.json *.mjs *.cjs",
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test tests/desktop.test.cjs",
+    "build:engine": "node scripts/build-engine.mjs",
+    "dist": "npm run build && npm run build:engine && electron-builder",
+    "dist:dir": "npm run build && npm run build:engine && electron-builder --dir"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.0",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.0.0",
+    "prettier": "^3.10.1",
+    "typescript": "^5.8.0",
+    "vite": "^6.3.0"
+  },
+  "build": {
+    "appId": "org.agreementreview.desktop",
+    "productName": "协议审查助手",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "apps/desktop/electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/browser",
+        "to": "browser",
+        "filter": [
+          "**/*",
+          "!.links/**"
+        ]
+      },
+      {
+        "from": "build/engine",
+        "to": "engine"
+      }
+    ],
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.productivity",
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "仅在用户选择后读取协议窗口。",
+        "NSScreenCaptureUsageDescription": "捕获用户选择的协议窗口，用于审查协议。"
+      }
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ]
+    }
+  }
+}
