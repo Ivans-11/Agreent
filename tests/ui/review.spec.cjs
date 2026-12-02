@@ -19,48 +19,59 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     const material = JSON.parse(payload.messages.find((m) => m.role === 'user').content)
       .materials[0];
     const read = payload.messages.find((m) => m.role === 'tool');
-    const name = read ? 'submit_review' : 'read_source';
-    const args = read
-      ? {
-          summary: '取消自动续费后，剩余会员仍在有效期内可用。',
-          findings: [
-            {
-              category: '收费与退款',
-              level: '一般说明',
-              title: '取消续费不影响已购期限',
-              explanation: '协议允许继续使用已付费的会员权益。',
-              conditions: '已购买的有效期尚未结束。',
-              suggestion: '如不想下期扣费，可取消自动续费。',
-              citations: [
+    const organized = payload.messages.some((m) =>
+      m.tool_calls?.some((c) => c.function.name === 'organize_document'),
+    );
+    const name = !read ? 'read_source' : !organized ? 'organize_document' : 'submit_review';
+    const args =
+      read && !organized
+        ? {
+            document_id: 'terms',
+            title: '会员服务协议',
+            passages: [{ source_id: material.id, start_block: 'b1' }],
+          }
+        : read
+          ? {
+              summary: '取消自动续费后，剩余会员仍在有效期内可用。',
+              findings: [
                 {
-                  source_id: material.id,
-                  block_id: 'b1',
-                  quote: clauses[0],
+                  category: '收费与退款',
+                  level: '一般说明',
+                  title: '取消续费不影响已购期限',
+                  explanation: '协议允许继续使用已付费的会员权益。',
+                  conditions: '已购买的有效期尚未结束。',
+                  suggestion: '如不想下期扣费，可取消自动续费。',
+                  citations: [
+                    {
+                      source_id: material.id,
+                      block_id: 'b1',
+                      quote: clauses[0],
+                    },
+                  ],
+                },
+                {
+                  category: '收费与退款',
+                  level: '需重点关注',
+                  title: '关闭续费需要预留时间',
+                  explanation: '扣款可能在到期前发生，等到到期当天再取消可能来不及。',
+                  conditions: '已开启自动续费。',
+                  suggestion: '至少提前24小时关闭，并检查取消状态。',
+                  citations: [{ source_id: material.id, block_id: 'b1', quote: clauses[1] }],
+                },
+                {
+                  category: '收费与退款',
+                  level: '需要确认',
+                  title: '退款存在条件限制',
+                  explanation:
+                    '条款约定生效后的费用原则上不退，同时保留法律规定和服务方原因的例外。',
+                  conditions: '会员已生效。',
+                  suggestion: '如涉及误扣费或服务问题，先向平台确认适用例外。',
+                  citations: [{ source_id: material.id, block_id: 'b1', quote: clauses[2] }],
                 },
               ],
-            },
-            {
-              category: '收费与退款',
-              level: '需重点关注',
-              title: '关闭续费需要预留时间',
-              explanation: '扣款可能在到期前发生，等到到期当天再取消可能来不及。',
-              conditions: '已开启自动续费。',
-              suggestion: '至少提前24小时关闭，并检查取消状态。',
-              citations: [{ source_id: material.id, block_id: 'b1', quote: clauses[1] }],
-            },
-            {
-              category: '收费与退款',
-              level: '需要确认',
-              title: '退款存在条件限制',
-              explanation: '条款约定生效后的费用原则上不退，同时保留法律规定和服务方原因的例外。',
-              conditions: '会员已生效。',
-              suggestion: '如涉及误扣费或服务问题，先向平台确认适用例外。',
-              citations: [{ source_id: material.id, block_id: 'b1', quote: clauses[2] }],
-            },
-          ],
-          uncertainties: [],
-        }
-      : { source_id: material.id, start: 0, count: 12 };
+              uncertainties: [],
+            }
+          : { source_id: material.id, start: 0, count: 12 };
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -154,8 +165,14 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await page.screenshot({ path: 'test-results/floating-preview.png', animations: 'disabled' });
     await page.getByRole('button', { name: '查看全部', exact: true }).click();
     await page.setViewportSize({ width: 1120, height: 780 });
+    await expect(page.locator('.document-content')).toContainText(clauses[0]);
+    await expect(page.getByRole('button', { name: '整理正文', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toBeVisible();
     const composerBefore = await page.locator('.review-composer').boundingBox();
+    await page.screenshot({ path: 'test-results/organized-body.png', animations: 'disabled' });
     await page
       .getByRole('heading', { name: '退款存在条件限制', exact: true })
       .scrollIntoViewIfNeeded();
@@ -164,6 +181,10 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await expect(page.getByRole('button', { name: '继续审查', exact: true })).toBeInViewport();
     await page.getByRole('button', { name: '原文依据 1 ↗' }).first().click();
     await expect(page.locator('mark')).toHaveText(clauses[0]);
+    await page.getByRole('button', { name: '整理正文', exact: true }).click();
+    await page.locator('.document-provenance summary').click();
+    await page.locator('.document-provenance button').click();
+    await expect(page.locator('mark')).toHaveText(text);
     await page.getByLabel('你的用途或关注点').fill('请结合剩余有效期再解释一次。');
     await page.getByRole('button', { name: '继续审查', exact: true }).click();
     await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toBeVisible();

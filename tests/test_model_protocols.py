@@ -156,6 +156,11 @@ async def test_responses_real_agent_retains_reasoning_and_tool_outputs(monkeypat
         )
         if len(requests) == 1:
             name, args = "read_source", {"source_id": source.id, "start": 0, "count": 1}
+        elif len(requests) == 2:
+            name, args = "organize_document", {
+                "document_id": "terms", "title": "测试协议",
+                "passages": [{"source_id": source.id, "start_block": "b1"}],
+            }
         else:
             assert reasoning in payload["input"]
             out = next(
@@ -225,8 +230,8 @@ async def test_responses_real_agent_retains_reasoning_and_tool_outputs(monkeypat
     result = await Agent({source.id: source}, Provider(config), emit).run(
         "取消后还能用吗？", []
     )
-    assert result["status"] == "completed" and result["tokens"] == 100
-    assert len(requests) == 2
+    assert result["status"] == "completed" and result["tokens"] == 150
+    assert len(requests) == 3
 
 
 def test_responses_images_and_default_backwards_compatibility():

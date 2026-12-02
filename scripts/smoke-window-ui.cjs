@@ -39,7 +39,7 @@ async function checkWindowStart(app, panel, fixturePage, fixture) {
     await expect(panel.getByText('窗口工具链测试：已读取协议正文。', { exact: true })).toBeVisible({
       timeout: 60000,
     });
-    assert.equal(service.steps(), 6);
+    assert.equal(service.steps(), 7);
     assert.equal(await fixturePage.evaluate(() => window.accepted), 0);
     assert.ok(await fixturePage.evaluate(() => window.scrollY > 0));
     console.log(

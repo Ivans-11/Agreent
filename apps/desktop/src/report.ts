@@ -28,8 +28,24 @@ export function reportMarkdown(result: Result | null, sources: Source[], modelLa
     '## 材料来源',
     ...sources.map(
       (s) =>
-        `- ${s.title}：${s.origin || '用户提交'}；取得时间 ${s.acquired_at}；SHA-256 ${s.sha256}`,
+        `- ${s.title}：${s.origin || (s.kind === 'window' ? '窗口读取' : '用户提交')}；材料 ID ${s.id}；取得时间 ${s.acquired_at}；SHA-256 ${s.sha256}`,
     ),
+    ...(result.documents?.length
+      ? [
+          '## 整理正文',
+          ...result.documents.flatMap((d) => [
+            `### ${d.title}${d.version ? ` · ${d.version}` : ''}`,
+            d.scope_note,
+            ...d.parts.flatMap((part) => [
+              ...(part.transcribed ? ['图片转写，未经逐字核验：'] : []),
+              ...part.pieces.map(
+                (piece) =>
+                  `${part.layout === 'heading' ? '#### ' : part.layout === 'list' ? '- ' : ''}${piece.text}\n\n来源：${piece.citation.source_id} · ${piece.citation.block_id}`,
+              ),
+            ]),
+          ]),
+        ]
+      : []),
     '本记录提供协议解释与建议，最终由用户决定。',
   ].join('\n\n');
 }

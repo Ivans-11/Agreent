@@ -176,6 +176,13 @@ class ScriptedProvider:
         return next(self.replies), {"total_tokens": 100}
 
 
+def organize_call(source):
+    return call("organize_document", {
+        "document_id": "terms", "title": source.title,
+        "passages": [{"source_id": source.id, "start_block": "b1"}],
+    })
+
+
 async def test_agent_retries_invalid_citation_and_returns_real_coverage():
     source = text_source(
         "自动续费可以取消，已支付的剩余期限继续有效。\n\n其他条款仍需阅读。", "会员协议"
@@ -184,6 +191,7 @@ async def test_agent_retries_invalid_citation_and_returns_real_coverage():
         [
             call("read_source", {"source_id": source.id, "start": 0, "count": 1}),
             call("submit_review", review_for(source, "凭空编造的依据")),
+            organize_call(source),
             call("submit_review", review_for(source)),
         ]
     )
@@ -199,7 +207,7 @@ async def test_agent_retries_invalid_citation_and_returns_real_coverage():
     assert result["coverage"][0]["read"] == 1
     assert result["coverage"][0]["total"] == 2
     assert any("修正引用" in str(m) for m in provider.messages)
-    assert result["tokens"] == 300
+    assert result["tokens"] == 400
 
 
 async def test_unlimited_review_crosses_old_token_and_call_limits():
@@ -210,6 +218,7 @@ async def test_unlimited_review_crosses_old_token_and_call_limits():
                 call("read_source", {"source_id": source.id, "start": 0, "count": 1})
                 for _ in range(40)
             ],
+            organize_call(source),
             call("submit_review", review_for(source)),
         ]
     )
@@ -227,7 +236,7 @@ async def test_unlimited_review_crosses_old_token_and_call_limits():
 
     result = await Agent({source.id: source}, provider, emit).run("审查", [])
     assert result["status"] == "completed"
-    assert result["tokens"] == 205000
+    assert result["tokens"] == 210000
 
 
 async def test_optional_token_budget_stops_before_tool_execution():
@@ -348,6 +357,58 @@ async def test_stdio_cancellation_during_actual_http_request():
         await asyncio.wait_for(proc.wait(), 5)
         server.close()
         await server.wait_closed()
+
+
+async def test_review_can_finish_after_five_minutes(monkeypatch):
+    from engine.server import Server
+
+    server = Server()
+    source = text_source("取消续费后继续享有已付费权益。", "协议")
+    server.sources[source.id] = source
+    responses = []
+
+    async def send(value):
+        responses.append(value)
+
+    async def long_review(*args):
+        loop = asyncio.get_running_loop()
+        original_time = loop.time
+        with monkeypatch.context() as clock:
+            clock.setattr(loop, "time", lambda: original_time() + 300)
+            for _ in range(3):
+                await asyncio.sleep(0)
+        return {"status": "completed", "review": review_for(source)}
+
+    monkeypatch.setattr(server, "send", send)
+    monkeypatch.setattr(Agent, "run", long_review)
+    await server.process({"id": "long", "method": "review", "params": {
+        "consent": True,
+        "config": {"base_url": "http://localhost/v1", "model": "test"},
+    }})
+    assert responses[-1]["result"]["status"] == "completed"
+    assert server.review_id is None
+
+
+async def test_related_documents_have_no_count_limit(monkeypatch):
+    from engine import agent as agent_module
+
+    source = text_source("相关协议如下。", "主协议")
+    source.links = [f"https://example.com/terms/{i}" for i in range(15)]
+
+    async def fetch(url):
+        return text_source("补充条款：" + url, "关联协议", origin=url)
+
+    async def emit(*args):
+        pass
+
+    monkeypatch.setattr(agent_module, "fetch_url", fetch)
+    agent = Agent({source.id: source}, None, emit, allow_related=True)
+    for url in source.links:
+        result, _ = await agent.execute("fetch_related_document", {"url": url})
+        assert result["origin"] == url
+    assert len(agent.sources) == 16
+    with pytest.raises(ValueError, match="明确存在"):
+        await agent.execute("fetch_related_document", {"url": "https://example.com/other"})
 
 
 def test_pdf_selected_pages_are_images_with_scope(tmp_path):

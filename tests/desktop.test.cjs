@@ -8,6 +8,36 @@ const {
   HANDLE,
 } = require('../apps/desktop/electron/floating-geometry.cjs');
 
+test('long reviews stay pending until explicitly cancelled', async (t) => {
+  const fixture = `
+    const lines = require('node:readline').createInterface({ input: process.stdin });
+    lines.on('line', line => {
+      const request = JSON.parse(line);
+      if (request.method === 'review') return;
+      if (request.method === 'cancel') {
+        process.stdout.write(JSON.stringify({ id: request.params.request_id,
+          error: { message: '任务已停止' } }) + '\\n');
+      }
+      process.stdout.write(JSON.stringify({ id: request.id, result: {} }) + '\\n');
+    });
+  `;
+  const bridge = new EngineBridge(process.execPath, ['-e', fixture], {}, () => {});
+  try {
+    await bridge.request('ping');
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const review = bridge.request('review', {}, 'long-review');
+    const stopped = assert.rejects(review, /任务已停止/);
+    t.mock.timers.tick(600_000);
+    assert.ok(bridge.pending.has('long-review'));
+    await bridge.request('cancel', { request_id: 'long-review' });
+    await stopped;
+    assert.equal(bridge.pending.size, 0);
+  } finally {
+    t.mock.timers.reset();
+    bridge.stop();
+  }
+});
+
 test('floating menu stays on screen without moving its handle at every screen corner', () => {
   for (const area of [
     { x: 0, y: 25, width: 1440, height: 875 },

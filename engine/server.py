@@ -85,8 +85,7 @@ class Server:
                     allow_related=params.get("allow_related") is True,
                 )
                 try:
-                    async with asyncio.timeout(240):
-                        result = await agent.run(question, self.history)
+                    result = await agent.run(question, self.history)
                     self.history.append(
                         {
                             "user": question,
@@ -129,7 +128,7 @@ class Server:
                     "id": request_id,
                     "error": {
                         "code": "timeout",
-                        "message": "任务达到 4 分钟上限，已停止。可缩小范围后重试。",
+                        "message": "读取工具响应超时，请重试或换一种方式提交材料。",
                     },
                 }
             )
@@ -170,22 +169,21 @@ class Server:
             self.sources.pop(params["source_id"], None)
             self.history.clear()
             return {"removed": True}
-        if len(self.sources) >= 12:
-            raise ValueError("一个会话最多保留 12 份材料，请移除不需要的材料。")
         if method == "add_pdf_pages":
             if (
                 not isinstance(params.get("pages"), list)
                 or not 1 <= len(params["pages"]) <= 5
             ):
                 raise ValueError("每次可提交 1–5 页。")
-            if len(self.sources) + len(params["pages"]) > 12:
-                raise ValueError("加入这些页后会超过 12 份材料上限，请先移除部分材料。")
             data = await run_worker("engine.pdf_worker", "--pdf-pages", params)
             from .models import Source
 
+            pending = dict(self.sources)
             for item in data["sources"]:
                 source = Source.model_validate(item)
-                self.sources[source.id] = source
+                ensure_capacity(pending, source)
+                pending[source.id] = source
+            self.sources.update(pending)
             return data["sources"]
         if method == "add_text":
             source = text_source(

@@ -35,10 +35,9 @@ async def main():
         if event == "progress":
             print(data["message"], file=sys.stderr)
 
-    async with asyncio.timeout(240):
-        result = await Agent({source.id: source}, Provider(config), emit).run(
-            sys.argv[2] if len(sys.argv) > 2 else "", []
-        )
+    result = await Agent({source.id: source}, Provider(config), emit).run(
+        sys.argv[2] if len(sys.argv) > 2 else "", []
+    )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

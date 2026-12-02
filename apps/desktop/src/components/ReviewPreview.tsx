@@ -45,7 +45,7 @@ export default function ReviewPreview({
         </>
       )}
       {result.coverage.some((c) => c.read < c.total || c.completeness === 'partial') && (
-        <p className="small scope-note">材料尚未读全或只包含节选。展开后查看具体范围。</p>
+        <p className="small scope-note">协议完整性尚未核实。展开后查看读取范围与待确认事项。</p>
       )}
     </section>
   );

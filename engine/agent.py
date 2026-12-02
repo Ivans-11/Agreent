@@ -10,6 +10,7 @@ from .models import Review, Source, validate_citations, ensure_capacity
 from .sources import fetch_url
 from .tool_schema import TOOLS
 from .window_session import WindowSession, WINDOW_TOOLS
+from .documents import DocumentPlan, organize
 
 
 class Agent:
@@ -21,8 +22,8 @@ class Agent:
         self.read: set[tuple[str, str]] = set()
         self.tokens = 0
         self.token_estimated = False
-        self.related_count = 0
         self.windows = WindowSession(sources, emit, self.read)
+        self.documents = {}
 
     def coverage(self):
         return [
@@ -119,6 +120,8 @@ class Agent:
                         errors = validate_citations(review, self.sources, self.read)
                         if not self.read:
                             errors.append("尚未读取任何材料，请先读取原文或查看图像")
+                        if not self.documents:
+                            errors.append("请先调用 organize_document 将已读协议整理为可读正文，再提交审查。")
                         if errors:
                             result = {
                                 "errors": errors,
@@ -129,6 +132,7 @@ class Agent:
                                 "status": "completed",
                                 "review": review.model_dump(),
                                 "coverage": self.coverage(),
+                                "documents": list(self.documents.values()),
                                 "tokens": self.tokens,
                                 "estimated": self.token_estimated,
                             }
@@ -144,6 +148,7 @@ class Agent:
                             "status": "waiting",
                             "question": question_text,
                             "coverage": self.coverage(),
+                            "documents": list(self.documents.values()),
                             "tokens": self.tokens,
                             "estimated": self.token_estimated,
                         }
@@ -175,6 +180,13 @@ class Agent:
                 )
 
     async def execute(self, name, args):
+        if name == "organize_document":
+            plan = DocumentPlan.model_validate(args)
+            document = organize(plan, self.sources, self.read, self.documents)
+            self.documents[document["id"]] = document
+            await self.emit("document", document)
+            await self.emit("progress", {"message": f"正在整理《{document['title']}》正文"})
+            return {"document_id": document["id"], "parts": len(document["parts"])}, None
         if name in WINDOW_TOOLS:
             return await self.windows.execute(name, args)
         if name == "fetch_related_document":
@@ -184,13 +196,10 @@ class Agent:
             allowed = {link for s in self.sources.values() for link in s.links}
             if url not in allowed:
                 raise ValueError("只能读取已提交材料中明确存在的链接")
-            if self.related_count >= 3 or len(self.sources) >= 12:
-                raise ValueError("已达到关联材料数量上限")
             await self.emit("progress", {"message": "正在读取关联协议", "url": url})
             source = await fetch_url(url)
             ensure_capacity(self.sources, source)
             self.sources[source.id] = source
-            self.related_count += 1
             await self.emit("source", source.model_dump())
             return source.overview(), None
         source = self.sources[args["source_id"]]

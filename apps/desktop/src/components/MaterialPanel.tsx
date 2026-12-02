@@ -128,18 +128,21 @@ export default function MaterialPanel(props: Props) {
       </section>
       <section className="source-list">
         <div className="section-head">
-          <h2>本次材料</h2>
+          <h2>原始材料</h2>
           <span className="count">{sources.length}</span>
         </div>
         {!sources.length && <p className="muted small">尚未添加材料。</p>}
-        {sources.map((s) => (
+        {sources.map((s, index) => (
           <div className={`source-item ${selected === s.id ? 'selected' : ''}`} key={s.id}>
             <button onClick={() => onSelect(s.id)}>
-              <strong>{s.title}</strong>
+              <strong>
+                {index + 1}. {s.title}
+              </strong>
               <span>
-                {s.image
-                  ? '图片 · 当前可见内容'
-                  : `${s.blocks.length} 段 · ${s.kind.toUpperCase()}`}
+                {s.kind === 'window' ? '窗口快照 · ' : ''}
+                {s.blocks.length} 段{s.image ? ' · 含图片' : ''}
+                {s.acquired_at &&
+                  ` · ${new Date(s.acquired_at).toLocaleTimeString([], { hour12: false })}`}
               </span>
             </button>
             <button

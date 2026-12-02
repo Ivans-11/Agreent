@@ -30,7 +30,7 @@ def window_source(result):
         source.sha256 = sha256((source.sha256 + source.image).encode()).hexdigest()
     source.window_target = result["binding"]
     source.warnings = [
-        "来自所选窗口的辅助功能文字，可能包含界面标签，不能确认协议完整；未读取密码控件。"
+        "来自所选窗口的辅助功能文字，可能包含屏幕外正文和界面标签；完整性尚未核实，不表示已确认缺页；未读取密码控件。"
     ]
     if result.get("limited"):
         source.warnings.append("窗口控件数量达到读取上限，请补充协议文件。")

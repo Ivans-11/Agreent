@@ -1,4 +1,5 @@
 from .models import Review
+from .documents import DocumentPlan
 
 
 def tool(name, description, properties, required):
@@ -18,6 +19,14 @@ def tool(name, description, properties, required):
 
 
 TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "organize_document",
+            "description": "由你筛选、排序已读材料，整理可读正文；可跨文件和窗口快照。用 start_block/end_block 引用连续段落，quote 可摘取单段连续原文；image 只能提供标为未核验的 transcription。layout 指定标题、段落、列表或表格行（各块对应单元格）。按协议及版本分开 document_id；append=true 分批追加，false 替换。程序只核验引用与排版，不替你筛选或改写。",
+            "parameters": DocumentPlan.model_json_schema(),
+        },
+    },
     tool(
         "read_source",
         "读取材料的连续文本块，start 从 0 开始，每次最多 12 块；返回确切块 ID 和原文。",
@@ -42,7 +51,7 @@ TOOLS = [
     ),
     tool(
         "fetch_related_document",
-        "读取当前材料 links 中的关联协议，最多补读 3 份。",
+        "读取当前材料 links 中的关联协议。",
         {"url": {"type": "string"}},
         ["url"],
     ),
@@ -54,7 +63,7 @@ TOOLS = [
     ),
     tool(
         "scroll_window",
-        "仅当用户允许滚动时，对所选窗口唯一滚动区向下滚动一屏并读取。每轮最多 8 次。",
+        "仅当用户允许滚动时，对所选窗口唯一滚动区向下滚动一屏并读取。",
         {"source_id": {"type": "string"}},
         ["source_id"],
     ),
@@ -66,7 +75,7 @@ TOOLS = [
     ),
     tool(
         "interact_window",
-        "对最新观察中的协议控件点击、展开、收起或滚动，自动重新观察并返回新材料。使用观察ID及控件ID，操作共限8次。不得同意、付款、删除或跨窗口操作。",
+        "对最新观察中的协议控件点击、展开、收起或滚动，自动重新观察并返回新材料。使用观察ID及控件ID。不得同意、付款、删除或跨窗口操作。",
         {
             "source_id": {"type": "string"},
             "observation_id": {"type": "string"},

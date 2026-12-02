@@ -137,7 +137,7 @@ async def test_observe_act_reobserve_preserves_citable_evidence(monkeypatch, win
     assert len(window.acted) == 1
 
 
-async def test_observation_expires_and_budget_enforced(monkeypatch, window):
+async def test_observation_expires(monkeypatch, window):
     agent, source, _ = await setup_agent(monkeypatch, window, allow_interact=True)
     seen, _ = await agent.execute("observe_window", {"source_id": source.id})
     args = {
@@ -150,11 +150,35 @@ async def test_observation_expires_and_budget_enforced(monkeypatch, window):
     record["time"] = time.monotonic() - 121
     with pytest.raises(ValueError, match="过期"):
         await agent.execute("interact_window", args)
-    record["time"] = time.monotonic()
-    agent.windows.steps = 8
-    with pytest.raises(ValueError, match="上限"):
-        await agent.execute("interact_window", args)
     assert not window.acted
+
+
+async def test_long_window_read_preserves_every_page(monkeypatch, window):
+    agent, source, _ = await setup_agent(monkeypatch, window, allow_scroll=True)
+
+    def scroll(node, action):
+        window.acted.append((node, action))
+        window.body = f"协议第 {len(window.acted)} 页，包含独立条款。"
+
+    monkeypatch.setattr(window, "act", scroll)
+    seen, _ = await agent.execute("observe_window", {"source_id": source.id})
+    pages = []
+    for _ in range(20):
+        seen, _ = await agent.execute("interact_window", {
+            "source_id": source.id,
+            "observation_id": seen["observation_id"],
+            "element_id": seen["controls"][0]["id"],
+            "action": "scroll_down",
+        })
+        pages.append(seen["source"]["id"])
+    assert len(window.acted) == 20
+    assert len(set(pages)) == 20
+    assert source.blocks[0].text == "点击用户协议查看正文"
+    for number, source_id in enumerate(pages, 1):
+        read, _ = await agent.execute("read_source", {
+            "source_id": source_id, "start": 0, "count": 1,
+        })
+        assert read["blocks"][0]["text"] == f"协议第 {number} 页，包含独立条款。"
 
 
 async def test_screenshot_permission_failure_and_image_reference(monkeypatch, window):
@@ -183,6 +207,36 @@ async def test_screenshot_permission_failure_and_image_reference(monkeypatch, wi
     )
     assert image[0] == seen["source"]["id"]
     assert (image[0], "image") in agent.read
+
+
+async def test_image_only_pages_keep_capture_after_scrolling(monkeypatch, window):
+    from engine import window_capture
+
+    agent, source, _ = await setup_agent(
+        monkeypatch, window, allow_scroll=True, allow_capture=True
+    )
+    monkeypatch.setattr(window, "text", lambda: ("", False))
+    page = [0]
+
+    def scroll(node, action):
+        page[0] += 1 if action == "scroll_down" else -1
+
+    monkeypatch.setattr(window, "act", scroll)
+    monkeypatch.setattr(window_capture, "capture", lambda *a: f"data:image/jpeg;base64,page{page[0]}")
+    seen, first = await agent.execute("observe_window", {"source_id": source.id, "screenshot": True})
+    seen, second = await agent.execute("scroll_window", {"source_id": source.id})
+    assert second and second != first and not seen["unchanged"]
+    same, repeated = await agent.execute("read_window", {"source_id": source.id})
+    assert same["unchanged"] and repeated == second
+    back, original = await agent.execute("interact_window", {
+        "source_id": source.id,
+        "observation_id": same["observation_id"],
+        "element_id": same["controls"][0]["id"],
+        "action": "scroll_up",
+    })
+    assert original == first
+    assert not back["unchanged"]  # Revisiting an older page is still a viewport change.
+    assert (second[0], "image") in agent.read
 
 
 async def test_action_with_failed_post_read_is_not_replayed(monkeypatch, window):
@@ -246,7 +300,14 @@ async def test_agent_tool_loop_observes_interacts_and_reviews_new_evidence(
                     "read_source",
                     {"source_id": last["source"]["id"], "start": 0, "count": 1},
                 )
+            elif self.step == 3:
+                self.read_result = last
+                name, args = "organize_document", {
+                    "document_id": "terms", "title": "用户协议",
+                    "passages": [{"source_id": last["source_id"], "start_block": "b1"}],
+                }
             else:
+                last = self.read_result
                 name, args = (
                     "submit_review",
                     {

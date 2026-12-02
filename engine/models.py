@@ -78,8 +78,6 @@ class Citation(BaseModel):
 
 
 def ensure_capacity(sources: dict[str, Source], source: Source):
-    if len(sources) >= 12:
-        raise ValueError("一个会话最多保留 12 份材料，请移除不需要的材料。")
     characters = sum(
         len(b.text) for item in [*sources.values(), source] for b in item.blocks
     )

@@ -21,6 +21,17 @@ export interface Citation {
   block_id: string;
   quote: string;
 }
+export interface OrganizedDocument {
+  id: string;
+  title: string;
+  version: string;
+  scope_note: string;
+  parts: {
+    layout: 'heading' | 'paragraphs' | 'list' | 'table_row';
+    transcribed: boolean;
+    pieces: { text: string; citation: Citation }[];
+  }[];
+}
 export interface Finding {
   category: string;
   level: '需重点关注' | '需要确认' | '一般说明';
@@ -47,6 +58,7 @@ export interface Result {
   status: 'completed' | 'waiting';
   review?: Review;
   question?: string;
+  documents?: OrganizedDocument[];
   coverage: Coverage[];
   tokens: number;
   estimated: boolean;

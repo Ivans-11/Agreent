@@ -5,6 +5,7 @@ const { EngineBridge } = require('../apps/desktop/electron/bridge.cjs');
 
 async function createWindowTestService() {
   let step = 0;
+  let reading;
   const service = createServer(async (req, res) => {
     try {
       let body = '';
@@ -12,7 +13,7 @@ async function createWindowTestService() {
       const { messages, tools } = JSON.parse(body);
       assert.ok(tools.some((t) => t.function.name === 'interact_window'));
       const material = JSON.parse(messages.find((m) => m.role === 'user').content).materials[0];
-      const last = JSON.parse(messages.at(-1).content);
+      let last = JSON.parse(messages.at(-1).content);
       assert.ok(!last.error, last.error);
       let name, args;
       if (step === 0) {
@@ -35,7 +36,22 @@ async function createWindowTestService() {
       } else if (step === 4) {
         name = 'read_source';
         args = { source_id: last.source.id, start: 0, count: 12 };
+      } else if (step === 5) {
+        reading = last;
+        name = 'organize_document';
+        args = {
+          document_id: 'terms',
+          title: '测试用户协议',
+          passages: [
+            {
+              source_id: last.source_id,
+              start_block: last.blocks[0].id,
+              end_block: last.blocks.at(-1).id,
+            },
+          ],
+        };
       } else {
+        last = reading;
         const quote = '取消自动续费后，剩余会员期限继续有效。';
         const block = last.blocks.find((b) => b.text.includes(quote));
         assert.ok(block, 'The actual expanded fixture must be read before citation');
@@ -113,7 +129,7 @@ async function runWindowAgent(fixture, python, packagedEngine) {
       question: '打开用户协议，展开全文并滚动读取，检查取消续费后的权益。',
       config: service.config,
     });
-    assert.equal(service.steps(), 6);
+    assert.equal(service.steps(), 7);
     assert.equal(result.status, 'completed');
     assert.notEqual(result.review.findings[0].citations[0].source_id, source.id);
     return { model_responses: service.steps(), status: result.status, new_evidence_cited: true };

@@ -50,13 +50,17 @@ class EngineBridge {
       return Promise.reject(new Error('处理服务未运行。请检查 Python 环境或重新安装应用。'));
     if (this.pending.has(id)) return Promise.reject(new Error('重复任务 ID'));
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        this.child.stdin.write(
-          JSON.stringify({ id: randomUUID(), method: 'cancel', params: { request_id: id } }) + '\n',
-        );
-        reject(new Error('任务超时，已请求停止。'));
-      }, 270_000);
+      const timer =
+        method === 'review'
+          ? undefined
+          : setTimeout(() => {
+              this.pending.delete(id);
+              this.child.stdin.write(
+                JSON.stringify({ id: randomUUID(), method: 'cancel', params: { request_id: id } }) +
+                  '\n',
+              );
+              reject(new Error('任务超时，已请求停止。'));
+            }, 270_000);
       this.pending.set(id, { resolve, reject, timer });
       this.child.stdin.write(JSON.stringify({ id, method, params }) + '\n');
     });

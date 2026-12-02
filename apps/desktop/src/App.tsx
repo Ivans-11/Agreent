@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Citation, Result, ShellAction, Source } from '../../../contracts/types';
+import type {
+  Citation,
+  OrganizedDocument,
+  Result,
+  ShellAction,
+  Source,
+} from '../../../contracts/types';
 import { api, request, errorMessage } from './bridge';
 import SettingsPanel from './components/SettingsPanel';
 import Capture from './components/CaptureWindow';
 import ReviewResults from './components/ReviewResults';
-import SourcePreview from './components/SourcePreview';
+import DocumentReader from './components/DocumentReader';
 import { reportMarkdown } from './report';
 import MaterialPanel from './components/MaterialPanel';
 import ReviewPreview from './components/ReviewPreview';
@@ -16,6 +22,8 @@ import './floating.css';
 
 export default function App() {
   const [sources, setSources] = useState<Source[]>([]);
+  const [documents, setDocuments] = useState<OrganizedDocument[]>([]);
+  const [showOriginal, setShowOriginal] = useState(false);
   const [selected, setSelected] = useState('');
   const [question, setQuestion] = useState('');
   const [consent, setConsent] = useState(false);
@@ -57,6 +65,8 @@ export default function App() {
       if (event.event === 'usage') setTokens(event.data.tokens);
       if (event.event === 'source')
         setSources((old) => [...old.filter((s) => s.id !== event.data.id), event.data]);
+      if (event.event === 'document')
+        setDocuments((old) => [...old.filter((d) => d.id !== event.data.id), event.data]);
     });
     const offAction = api?.shell?.onAction((action) => {
       if (action === 'settings') setSettingsOpen(true);
@@ -87,16 +97,18 @@ export default function App() {
     return () => window.removeEventListener('keydown', hide);
   }, [captureOpen, settingsOpen]);
   useEffect(() => {
-    if (highlight && expanded)
+    if (highlight && expanded && showOriginal)
       document
         .getElementById(`block-${highlight.block_id}`)
         ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [highlight, selected, expanded]);
+  }, [highlight, selected, expanded, showOriginal]);
 
   function addSource(source: Source) {
     setSources((old) => [...old.filter((s) => s.id !== source.id), source]);
     setSelected(source.id);
     setResult(null);
+    setDocuments([]);
+    setShowOriginal(true);
     setHighlight(null);
     setConsent(false);
     setInputVisible(false);
@@ -144,7 +156,6 @@ export default function App() {
         const source = await api.pickFile(id);
         return source ? [source] : [];
       }
-      if (files.length > 12) throw new Error('每次最多添加 12 个文件。');
       // Show each successful file immediately; a later failure does not hide prior imports.
       for (const file of files) addSource(await api.importDroppedFile(file, id));
       return [];
@@ -155,6 +166,7 @@ export default function App() {
       await request('remove_source', { source_id: id });
       setSources((old) => old.filter((s) => s.id !== id));
       setResult(null);
+      setDocuments([]);
       setConversation([]);
       if (selected === id) setSelected('');
     }, '移除材料');
@@ -165,6 +177,8 @@ export default function App() {
     task.current = id;
     setTokens(0);
     setResult(null);
+    setDocuments([]);
+    setShowOriginal(false);
     const submitted = (options?.question ?? question).trim();
     setQuestion(submitted);
     await perform(async () => {
@@ -178,12 +192,14 @@ export default function App() {
         id,
       );
       setResult(value);
+      setDocuments(value.documents || []);
       setConversation((old) => [...old, submitted || '审查已提交的协议']);
       setQuestion('');
     }, '正在准备审查');
     task.current = null;
   }
   function showCitation(c: Citation) {
+    setShowOriginal(true);
     setSelected(c.source_id);
     setHighlight(c);
     setInputVisible(false);
@@ -224,6 +240,8 @@ export default function App() {
           perform(async () => {
             await request('clear');
             setSources([]);
+            setDocuments([]);
+            setShowOriginal(false);
             setResult(null);
             setConversation([]);
             setConsent(false);
@@ -261,7 +279,7 @@ export default function App() {
           <button aria-pressed={inputVisible} onClick={() => setInputVisible(true)}>
             材料 <span>{sources.length}</span>
           </button>
-          {expanded && <span className="split-label">结果与原文对照</span>}
+          {expanded && <span className="split-label">结果与正文对照</span>}
         </div>
         {!api && (
           <div className="banner">
@@ -289,6 +307,7 @@ export default function App() {
             }
             onCapture={() => setCaptureOpen(true)}
             onSelect={(id) => {
+              setShowOriginal(true);
               setSelected(id);
               setHighlight(null);
               setInputVisible(false);
@@ -361,7 +380,15 @@ export default function App() {
               />
             )}
           </section>
-          <SourcePreview currentSource={currentSource} highlight={highlight} />
+          <DocumentReader
+            documents={documents}
+            sources={sources}
+            source={currentSource || sources[0]}
+            highlight={highlight}
+            showOriginal={showOriginal}
+            onOriginal={showCitation}
+            onBody={() => setShowOriginal(false)}
+          />
         </main>
       </div>
       {captureOpen && (

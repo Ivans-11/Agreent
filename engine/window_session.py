@@ -1,4 +1,4 @@
-"""Per-review observations and action budget, separate from immutable source evidence."""
+"""Per-review observations, separate from immutable source evidence."""
 
 import time
 from uuid import uuid4
@@ -14,7 +14,6 @@ class WindowSession:
     def __init__(self, sources, emit, read):
         self.sources, self.emit, self.read = sources, emit, read
         self.observations = {}
-        self.steps = 0
 
     async def execute(self, name, args):
         source = self.sources[args["source_id"]]
@@ -22,7 +21,10 @@ class WindowSession:
             raise ValueError("只能操作用户已经选择并绑定的窗口。")
         target = source.window_target
         key = (target["pid"], target["handle"])
+        previous = self.observations.get(key)
         screenshot = args.get("screenshot", False)
+        if name in {"read_window", "scroll_window"} and previous:
+            screenshot = previous["screenshot"]
         if type(screenshot) is not bool:
             raise ValueError("screenshot 必须为布尔值。")
         options = {}
@@ -58,15 +60,8 @@ class WindowSession:
         if screenshot and target.get("allow_capture") is not True:
             raise ValueError("用户未允许继续截图，请使用文字与控件方式观察。")
         if options:
-            if self.steps >= 8:
-                raise ValueError(
-                    "本轮已达到 8 次窗口操作上限，请用户手动继续或补充文件。"
-                )
-            if len(self.sources) >= 12:
-                raise ValueError("材料版本已达上限，未执行操作；请整理材料后另开审查。")
-            # Every attempt consumes the observation and budget, including post-read failures.
+            # Consume the observation even if the post-action read fails; never replay it.
             self.observations.pop(key, None)
-            self.steps += 1
         await self.emit("progress", {"message": description})
         result = await window_tools.window_operation(
             target, screenshot=screenshot, **options
@@ -108,6 +103,7 @@ class WindowSession:
                 controls.append({**c, "actions": actions})
         self.observations[key] = {
             "id": observation_id,
+            "source_id": snapshot.id,
             "time": time.monotonic(),
             "controls": controls,
             "fingerprint": result.get("fingerprint"),
@@ -115,11 +111,10 @@ class WindowSession:
         }
         value = {
             "source": snapshot.overview(),
-            "unchanged": bool(existing),
+            "unchanged": bool(previous and previous["source_id"] == snapshot.id),
             "observation_id": observation_id,
             "controls": controls,
             "window_bounds": result.get("bounds"),
-            "steps_remaining": 8 - self.steps,
             "note": "控件坐标是屏幕逻辑坐标，仅供定位说明；点击使用控件编号。新正文须 read_source 后引用，文字未变不代表协议完整。",
         }
         if result.get("image_error"):

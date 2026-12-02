@@ -13,7 +13,7 @@ export default function ReviewResults({ result, busy, conversation, onCitation, 
     <div className="results" aria-live="polite">
       {result && result.coverage.some((c) => c.read < c.total || c.completeness === 'partial') && (
         <div className="notice small">
-          本轮包含未读内容或局部材料。以下结论仅适用于已取得的依据；需要完整审查时请补充相关页面。
+          以下结论基于已取得并核读的材料。协议完整性尚未核实，具体缺口见“仍需确认”。
         </div>
       )}
       {!result && !busy && (
