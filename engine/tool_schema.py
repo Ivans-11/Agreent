@@ -82,7 +82,7 @@ TOOLS = [
     ),
     tool(
         "observe_window",
-        "刷新绑定窗口，返回 source、observation_id、控件和可接续的协议窗口候选。文字须 read_source。screenshot=true 返回图像及 screenshot_size，要求 allow_capture 和视觉模型。控件不足时可先截图再 visual_window。点击后新窗口尚未加载时可再次观察，勿重复点击。",
+        "刷新绑定窗口，返回 source、observation_id、控件和协议窗口候选，文字须 read_source。screenshot=true 返回图像及 screenshot_size，要求 allow_capture 和视觉模型；控件不足时可再用 visual_window。点击后首次候选为空可能仍在加载，用原 source_id 再次观察，勿重复点击；原窗口不可读时也可能只返回候选。",
         {"source_id": {"type": "string"}, "screenshot": {"type": "boolean"}},
         ["source_id", "screenshot"],
     ),
@@ -115,7 +115,7 @@ TOOLS = [
     ),
     tool(
         "follow_window",
-        "接续点击协议入口后发现的相关新窗口或浏览器页面。source_id 使用产生候选的原窗口材料，candidate_id 必须来自最近 window_candidates；不能传任意窗口编号。继承原窗口读取授权，返回新 source，之后按新 source_id 继续读取。仅 allow_follow 下可用；登录页或无相关候选时请用户选择。",
+        "接续点击协议入口后发现的相关新窗口或浏览器页面，仅 allow_follow 下可用。source_id 使用产生候选的原窗口材料，candidate_id 来自最近 window_candidates，不能传任意窗口编号。原窗口读取失败但有候选时也可接续。继承原授权，之后用返回的 source.id 读取正文并核对相关性。首次候选为空时先重新观察原窗口。",
         {
             "source_id": {"type": "string"},
             "candidate_id": {"type": "string"},
