@@ -100,6 +100,7 @@ class MacWindow:
         b = entry[Quartz.kCGWindowBounds]
         self.bounds = [round(float(b[k]), 2) for k in ("X", "Y", "Width", "Height")]
         application = AX.AXUIElementCreateApplication(pid)
+        self.enable_accessibility(application)
         # Match geometry to the exact CG window ID, not just a potentially repeated title.
         matches = [
             w
@@ -137,6 +138,51 @@ class MacWindow:
         error, value = self.AX.AXUIElementCopyAttributeValue(element, name, None)
         return value if error == 0 else None
 
+    def enable_accessibility(self, application):
+        # Electron/Chromium may initially publish only the window chrome. Request
+        # its accessibility tree before traversing the selected window. Some
+        # versions report an AX error while still starting the lazy tree build.
+        if self.attr(application, "AXEnhancedUserInterface") is False:
+            self.AX.AXUIElementSetAttributeValue(
+                application, "AXEnhancedUserInterface", True
+            )
+            time.sleep(0.2)
+
+    def visible_rect(self, node):
+        x, y, w, h = self.rect(node)
+        bx, by, bw, bh = self.bounds
+        left, top = max(x, bx), max(y, by)
+        return [
+            left,
+            top,
+            max(0, min(x + w, bx + bw) - left),
+            max(0, min(y + h, by + bh) - top),
+        ]
+
+    def control_label(self, node):
+        title = self.attr(node, "AXTitle")
+        if isinstance(title, str) and title.strip():
+            return title
+        # Custom links are often AXGroups containing static text, with AXPress
+        # on the group. Only label from nearby display text, never form values.
+        labels = []
+        queue = deque(
+            (child, 0) for child in (self.attr(node, "AXChildren") or [])[:12]
+        )
+        visited = 0
+        while queue and visited < 24:
+            child, depth = queue.popleft()
+            visited += 1
+            if self.attr(child, "AXRole") in {"AXStaticText", "AXHeading"}:
+                value = self.attr(child, "AXValue") or self.attr(child, "AXTitle")
+                if isinstance(value, str) and value.strip() and value not in labels:
+                    labels.append(value)
+            if depth < 1 and self.attr(child, "AXRole") == "AXGroup":
+                queue.extend(
+                    (c, depth + 1) for c in (self.attr(child, "AXChildren") or [])[:12]
+                )
+        return " ".join(labels) or str(self.attr(node, "AXDescription") or "")
+
     def rect(self, node):
         values = []
         for name, kind in (
@@ -173,6 +219,7 @@ class MacWindow:
             "AXRadioButton": "tab",
             "AXScrollBar": "scroll",
             "AXScrollArea": "scroll",
+            "AXGroup": "button",
         }
         for node in self.nodes:
             role = roles.get(self.attr(node, "AXRole"))
@@ -191,6 +238,8 @@ class MacWindow:
                 continue
             error, names = self.AX.AXUIElementCopyActionNames(node, None)
             names = names if error == 0 else []
+            if self.attr(node, "AXRole") == "AXGroup" and "AXPress" not in names:
+                continue
             supported = []
             if self.attr(node, "AXRole") == "AXScrollArea":
                 supported.extend(["scroll_down", "scroll_up"])
@@ -200,12 +249,7 @@ class MacWindow:
                 supported.append("scroll_down")
             if "AXDecrement" in names:
                 supported.append("scroll_up")
-            label = self.attr(node, "AXTitle") or self.attr(node, "AXDescription") or ""
-            if not label and role == "link":
-                label = " ".join(
-                    str(self.attr(c, "AXValue") or self.attr(c, "AXTitle") or "")
-                    for c in (self.attr(node, "AXChildren") or [])[:8]
-                )
+            label = self.control_label(node)
             yield (
                 {
                     "role": role,
@@ -217,11 +261,34 @@ class MacWindow:
                 node,
             )
 
-    def act(self, node, action):
-        if (
-            action in {"scroll_down", "scroll_up"}
-            and self.attr(node, "AXRole") == "AXScrollArea"
+        # Some embedded pages expose AXWebArea but no native scroll container.
+        # Offer bounded wheel scrolling on that page, not arbitrary desktop input.
+        if not any(
+            self.attr(n, "AXRole") in {"AXScrollArea", "AXScrollBar"}
+            and self.visible_rect(n)[2] > 0
+            and self.visible_rect(n)[3] > 0
+            for n in self.nodes
         ):
+            for node in self.nodes:
+                if self.attr(node, "AXRole") == "AXWebArea" and not self.attr(
+                    node, "AXHidden"
+                ):
+                    yield (
+                        {
+                            "role": "scroll",
+                            "label": "页面内容（滚动查看）",
+                            "rect": self.visible_rect(node),
+                            "supported": ["scroll_down", "scroll_up"],
+                            "enabled": True,
+                        },
+                        node,
+                    )
+
+    def act(self, node, action):
+        if action in {"scroll_down", "scroll_up"} and self.attr(node, "AXRole") in {
+            "AXScrollArea",
+            "AXWebArea",
+        }:
             return self.scroll_area(node, action)
         name = {
             "click": "AXPress",
@@ -238,7 +305,9 @@ class MacWindow:
         if self.AX.AXUIElementPerformAction(self.window, "AXRaise"):
             raise ValueError("无法将所选窗口置前，请手动切换到该窗口。")
         time.sleep(0.15)
-        x, y, w, h = self.rect(node)
+        x, y, w, h = self.visible_rect(node)
+        if w < 20 or h < 20:
+            raise ValueError("可见页面区域过小，请恢复窗口后重试。")
         point = (x + w / 2, y + h / 2)
         # CG lists also contain input-transparent desktop overlays. Ask AX which
         # application/window actually receives input here instead of guessing by layer.
