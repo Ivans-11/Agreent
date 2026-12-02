@@ -115,6 +115,7 @@ async def render(url):
                     public_url(frame.url)
                     frames.append(
                         await frame.evaluate("""() => ({url:location.href,title:document.title,
+                        html:document.documentElement.outerHTML,
                         text:document.body?.innerText || '',links:Array.from(document.querySelectorAll('a[href]')).map(a=>a.href)})""")
                     )
                 except Exception:
@@ -148,6 +149,7 @@ async def render(url):
         "origin": frames[0]["url"] if frames else url,
         "text": text,
         "links": links[:150],
+        "frames": frames,
     }
 
 

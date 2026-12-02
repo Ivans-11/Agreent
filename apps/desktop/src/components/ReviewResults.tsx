@@ -3,12 +3,11 @@ import type { Citation, Result } from '../../../../contracts/types';
 interface Props {
   result: Result | null;
   busy: boolean;
-  conversation: string[];
   onCitation: (c: Citation) => void;
   onExport: () => void;
 }
 
-export default function ReviewResults({ result, busy, conversation, onCitation, onExport }: Props) {
+export default function ReviewResults({ result, busy, onCitation, onExport }: Props) {
   return (
     <div className="results" aria-live="polite">
       {result && result.coverage.some((c) => c.read < c.total || c.completeness === 'partial') && (
@@ -90,16 +89,6 @@ export default function ReviewResults({ result, busy, conversation, onCitation, 
               <span className="small muted">{c.warnings.join('；')}</span>
             </p>
           ))}
-        </details>
-      )}
-      {conversation.length > 0 && (
-        <details className="coverage">
-          <summary>本次提问记录</summary>
-          <ol>
-            {conversation.map((q, i) => (
-              <li key={i}>{q}</li>
-            ))}
-          </ol>
         </details>
       )}
     </div>

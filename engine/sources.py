@@ -136,6 +136,9 @@ async def fetch_url(url: str) -> Source:
 
                     return await render_url(url)
                 source = text_source(text, title or "网页协议", "url", url)
+                from .models import original_blob
+
+                source.original = original_blob(bytes(data), "page.html")
                 source.links = links[:150]
                 source.warnings.append(
                     "网页正文已提取；无法据此确认附件、登录内容或动态加载内容齐全。"
@@ -166,6 +169,14 @@ def image_source(data: bytes, name: str) -> Source:
 
 
 def parse_file(data: bytes, name: str) -> Source:
+    from .models import original_blob
+
+    source = _parse_file(data, name)
+    source.original = original_blob(data, name)
+    return source
+
+
+def _parse_file(data: bytes, name: str) -> Source:
     if len(data) > MAX_BYTES:
         raise ValueError("单个文件上限为 20 MB。")
     suffix = Path(name).suffix.lower()

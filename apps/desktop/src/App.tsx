@@ -3,6 +3,7 @@ import type {
   Citation,
   OrganizedDocument,
   Result,
+  Review,
   ShellAction,
   Source,
 } from '../../../contracts/types';
@@ -19,6 +20,9 @@ import Icon from './components/Icon';
 import ToolRail from './components/ToolRail';
 import ReviewComposer from './components/ReviewComposer';
 import ReviewStart from './components/ReviewStart';
+import SessionPanel from './components/SessionPanel';
+import SessionHistory from './components/SessionHistory';
+import NewSessionDialog from './components/NewSessionDialog';
 import './floating.css';
 
 function upsert<T extends { id: string }>(items: T[], item: T): T[] {
@@ -37,6 +41,9 @@ export default function App() {
   const [related, setRelated] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [sessionOpen, setSessionOpen] = useState(false);
+  const [newSessionOpen, setNewSessionOpen] = useState(false);
+  const [sessionGeneration, setSessionGeneration] = useState(0);
   const [modelLabel, setModelLabel] = useState('未配置模型');
   const [modelConfigured, setModelConfigured] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -45,7 +52,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [highlight, setHighlight] = useState<Citation | null>(null);
   const [documentTarget, setDocumentTarget] = useState<DocumentTarget | null>(null);
-  const [conversation, setConversation] = useState<string[]>([]);
+  const [history, setHistory] = useState<{ user: string; result: Review | string }[]>([]);
   const [tokens, setTokens] = useState(0);
   const [shellAction, setShellAction] = useState<ShellAction | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -104,19 +111,23 @@ export default function App() {
   }, [busy, error, result]);
   useEffect(() => {
     const hide = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !captureOpen && !settingsOpen) api?.shell?.hide();
+      if (
+        event.key === 'Escape' &&
+        !captureOpen &&
+        !settingsOpen &&
+        !sessionOpen &&
+        !newSessionOpen
+      )
+        api?.shell?.hide();
     };
     window.addEventListener('keydown', hide);
     return () => window.removeEventListener('keydown', hide);
-  }, [captureOpen, settingsOpen]);
+  }, [captureOpen, settingsOpen, sessionOpen, newSessionOpen]);
 
   function addSource(source: Source) {
     setDocumentTarget(null);
-    setRecoverable(false);
     setSources((old) => upsert(old, source));
     setSelected(source.id);
-    setResult(null);
-    setDocuments([]);
     setShowOriginal(true);
     setHighlight(null);
     setConsent(false);
@@ -174,11 +185,7 @@ export default function App() {
     await perform(async () => {
       await request('remove_source', { source_id: id });
       setDocumentTarget(null);
-      setRecoverable(false);
       setSources((old) => old.filter((s) => s.id !== id));
-      setResult(null);
-      setDocuments([]);
-      setConversation([]);
       if (selected === id) setSelected('');
     }, '移除材料');
   }
@@ -190,13 +197,13 @@ export default function App() {
     setInputVisible(false);
     const id = crypto.randomUUID();
     task.current = id;
-    const resume = recoverable && !options && !restart;
-    if (!resume) {
+    const resume = recoverable && !restart;
+    if (restart) {
       setRecoverable(false);
       setTokens(0);
       setDocuments([]);
     }
-    setResult(null);
+    if (restart) setResult(null);
     setShowOriginal(false);
     const submitted = (options?.question ?? question).trim();
     setQuestion(submitted);
@@ -208,13 +215,17 @@ export default function App() {
           consent: options?.consent ?? consent,
           allow_related: options?.related ?? related,
           resume,
+          restart,
         },
         id,
       );
       setResult(value);
       setRecoverable(false);
       setDocuments(value.documents || []);
-      setConversation((old) => [...old, submitted || '审查已提交的协议']);
+      setHistory((old) => [
+        ...old,
+        { user: submitted, result: value.review || value.question || '' },
+      ]);
       setQuestion('');
     }, '正在准备审查');
     task.current = null;
@@ -234,6 +245,27 @@ export default function App() {
   function expand(value: boolean) {
     setExpanded(value);
     api?.shell?.expand(value);
+  }
+  async function newSession() {
+    await request('clear');
+    setDocumentTarget(null);
+    setRecoverable(false);
+    setSources([]);
+    setDocuments([]);
+    setShowOriginal(false);
+    setResult(null);
+    setHistory([]);
+    setConsent(false);
+    setRelated(false);
+    setSelected('');
+    setHighlight(null);
+    setQuestion('');
+    setTokens(0);
+    setError('');
+    setProgress('');
+    setInputVisible(false);
+    setShellAction(null);
+    setSessionGeneration((value) => value + 1);
   }
   function inputAction(action: ShellAction) {
     if (busy) return;
@@ -259,26 +291,10 @@ export default function App() {
     >
       <ToolRail
         busy={busy}
-        canClear={!!sources.length}
         onInput={inputAction}
         onSettings={() => setSettingsOpen(true)}
-        onClear={() =>
-          perform(async () => {
-            await request('clear');
-            setDocumentTarget(null);
-            setRecoverable(false);
-            setSources([]);
-            setDocuments([]);
-            setShowOriginal(false);
-            setResult(null);
-            setConversation([]);
-            setConsent(false);
-            setSelected('');
-            setHighlight(null);
-            setQuestion('');
-            setInputVisible(false);
-          }, '清理会话')
-        }
+        onSession={() => setSessionOpen(true)}
+        onNewSession={() => setNewSessionOpen(true)}
       />
       <div className="panel-body">
         <header className="panel-header">
@@ -322,6 +338,7 @@ export default function App() {
         )}
         <main>
           <MaterialPanel
+            key={sessionGeneration}
             sources={sources}
             selected={selected}
             busy={busy}
@@ -347,6 +364,11 @@ export default function App() {
           />
           <section className="review-pane">
             <div className="workspace">
+              {!busy &&
+                result &&
+                sources.some(
+                  (source) => !result.coverage.some((item) => item.source_id === source.id),
+                ) && <p className="small muted">已添加新材料，继续审查后更新结论。</p>}
               {sources.length > 0 && (
                 <div className="source-context">
                   <Icon name="file" size={14} />
@@ -365,7 +387,9 @@ export default function App() {
                   <h2>{progress || '正在处理'}</h2>
                   <p>可以隐藏面板，完成后会显示预览。</p>
                   {tokens > 0 && (
-                    <span className="small muted">本轮累计 {tokens.toLocaleString()} tokens</span>
+                    <span className="small muted">
+                      当前任务累计 {tokens.toLocaleString()} tokens
+                    </span>
                   )}
                 </div>
               ) : !result ? (
@@ -376,7 +400,6 @@ export default function App() {
                 <ReviewResults
                   result={result}
                   busy={false}
-                  conversation={conversation}
                   onCitation={showCitation}
                   onExport={() =>
                     api
@@ -385,6 +408,7 @@ export default function App() {
                   }
                 />
               )}
+              {!busy && expanded && <SessionHistory history={history} onCitation={showCitation} />}
             </div>
             {sources.length > 0 && (
               <ReviewComposer
@@ -398,7 +422,7 @@ export default function App() {
                 busy={busy}
                 canCancel={!!task.current}
                 result={result}
-                hasHistory={!!conversation.length}
+                hasHistory={!!history.length}
                 recoverable={recoverable}
                 onRestart={() => review(undefined, true)}
                 onReview={() => review()}
@@ -438,6 +462,38 @@ export default function App() {
             setCaptureOpen(false);
             await review({ question: prompt, consent: true, related: false });
           }}
+        />
+      )}
+      {sessionOpen && (
+        <SessionPanel
+          view={{ question, selected, showOriginal, expanded }}
+          hasSession={!!sources.length || !!history.length}
+          close={() => setSessionOpen(false)}
+          restored={(session) => {
+            setSources(session.sources);
+            setDocuments(session.documents);
+            setResult(session.result);
+            setHistory(session.history);
+            setQuestion(session.view.question);
+            setSelected(session.view.selected || session.sources[0]?.id || '');
+            setShowOriginal(session.view.showOriginal);
+            setTokens(session.tokens);
+            setRecoverable(session.recoverable);
+            setConsent(false);
+            setRelated(false);
+            setHighlight(null);
+            setDocumentTarget(null);
+            setInputVisible(false);
+            setError('');
+            expand(session.view.expanded);
+          }}
+        />
+      )}
+      {newSessionOpen && (
+        <NewSessionDialog
+          view={{ question, selected, showOriginal, expanded }}
+          close={() => setNewSessionOpen(false)}
+          create={newSession}
         />
       )}
       {settingsOpen && (

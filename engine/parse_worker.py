@@ -11,7 +11,8 @@ def main():
         path = Path(json.loads(sys.stdin.readline())["path"])
         with path.open("rb") as f:
             data = f.read(MAX_BYTES + 1)
-        result = parse_file(data, path.name).model_dump()
+        source = parse_file(data, path.name)
+        result = {**source.model_dump(), "original": source.original}
     except ValueError as exc:
         result = {"error": str(exc)[:1000]}
     except Exception:

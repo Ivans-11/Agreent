@@ -24,9 +24,9 @@ function validateSettings(value) {
     throw new Error('远程模型服务必须使用 HTTPS');
   if (!value.model.trim() || value.model.length > 200 || value.api_key.length > 2000)
     throw new Error('请输入有效的模型名称和密钥');
-  const wireApi = value.wire_api ?? 'chat';
-  const effort = value.reasoning_effort ?? '';
-  const contextWindow = value.context_window ?? 128000;
+  const wireApi = value.wire_api;
+  const effort = value.reasoning_effort;
+  const contextWindow = value.context_window;
   if (!['chat', 'responses'].includes(wireApi) || !['', 'low', 'medium', 'high'].includes(effort))
     throw new Error('接口类型或推理强度无效');
   if (

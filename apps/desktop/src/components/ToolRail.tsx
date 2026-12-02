@@ -3,16 +3,16 @@ import Icon from './Icon';
 
 export default function ToolRail({
   busy,
-  canClear,
   onInput,
   onSettings,
-  onClear,
+  onNewSession,
+  onSession,
 }: {
   busy: boolean;
-  canClear: boolean;
   onInput: (action: ShellAction) => void;
   onSettings: () => void;
-  onClear: () => void;
+  onNewSession: () => void;
+  onSession: () => void;
 }) {
   return (
     <nav className="tool-rail" aria-label="协议工具">
@@ -44,13 +44,11 @@ export default function ToolRail({
         ))}
       </div>
       <div className="rail-bottom">
-        <button
-          disabled={busy || !canClear}
-          onClick={onClear}
-          aria-label="清空会话"
-          title="清空会话"
-        >
-          <Icon name="trash" size={18} />
+        <button disabled={busy} onClick={onSession} aria-label="会话归档" title="会话归档">
+          <Icon name="archive" size={18} />
+        </button>
+        <button disabled={busy} onClick={onNewSession} aria-label="新建会话" title="新建会话">
+          <Icon name="newSession" size={18} />
         </button>
         <button disabled={busy} onClick={onSettings} aria-label="模型设置" title="模型设置">
           <Icon name="settings" size={18} />

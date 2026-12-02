@@ -22,6 +22,7 @@ async function checkWindowStart(app, panel, fixturePage, fixture) {
         reasoning_effort: '',
         max_tokens: 4000,
         token_budget: 60000,
+        context_window: 128000,
       });
     }, service.config);
     await fixturePage.reload();

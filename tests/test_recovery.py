@@ -113,7 +113,7 @@ async def test_cancelled_tool_group_is_closed_without_replaying_actions():
     assert len(executions) == 2
 
 
-async def test_model_changes_rejected_and_material_changes_invalidate_resume():
+async def test_model_changes_rejected_and_only_clear_resets_session():
     config = ModelConfig(base_url="https://example.com/v1", model="test")
     agent = Agent({}, Model(config, []), None)
     for field, value in [
@@ -133,4 +133,7 @@ async def test_model_changes_rejected_and_material_changes_invalidate_resume():
         server = Server()
         server.pending_review = (agent, "")
         await server.mutate(method, params)
-        assert server.pending_review is None
+        if method == "clear":
+            assert server.pending_review is None
+        else:
+            assert server.pending_review[0] is agent

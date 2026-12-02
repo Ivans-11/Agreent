@@ -24,6 +24,10 @@ class Server:
         self.review_id = None
         self.sequence = 0
         self.pending_review = None
+        self.last_agent = None
+        self.last_question = ""
+        self.last_result = None
+        self.runs = []
 
     async def send(self, value):
         sys.stdout.write(json.dumps(value, ensure_ascii=False) + "\n")
@@ -66,6 +70,58 @@ class Server:
                 if target and target is not asyncio.current_task():
                     target.cancel()
                 result = {"cancelled": bool(target)}
+            elif method in {"save_session", "load_session"}:
+                if self.review_id or self.mutations.locked():
+                    raise ValueError("请先停止或等待当前任务完成，再保存或导入会话。")
+                from .session_archive import save_archive, load_archive
+                from .session_state import snapshot, restore
+
+                async with self.mutations:
+                    if method == "save_session":
+                        await asyncio.to_thread(
+                            save_archive,
+                            params["path"],
+                            snapshot(self, params.get("view", {})),
+                        )
+                        result = {"saved": True}
+                    else:
+                        try:
+                            state = await asyncio.to_thread(
+                                load_archive, params["path"]
+                            )
+                            restored = restore(state, None)
+                        except (KeyError, TypeError, AttributeError, IndexError) as exc:
+                            raise ValueError(
+                                "会话归档结构不完整，当前会话未更改。"
+                            ) from exc
+                        (
+                            self.sources,
+                            self.last_agent,
+                            self.last_result,
+                            self.history,
+                            self.runs,
+                            self.last_question,
+                            view,
+                        ) = restored
+                        self.pending_review = (
+                            (self.last_agent, self.last_question)
+                            if self.last_agent
+                            else None
+                        )
+                        result = {
+                            "sources": [s.model_dump() for s in self.sources.values()],
+                            "documents": list(self.last_agent.documents.values())
+                            if self.last_agent
+                            else [],
+                            "result": self.last_result,
+                            "history": self.history,
+                            "recoverable": bool(self.pending_review),
+                            "view": view,
+                            "tokens": self.last_agent.tokens if self.last_agent else 0,
+                            "resume_model": self.last_agent.provider.config.model
+                            if self.last_agent
+                            else "",
+                        }
             elif method == "review":
                 if self.review_id or self.mutations.locked():
                     raise ValueError("已有任务正在处理，请先停止或等待完成。")
@@ -79,22 +135,24 @@ class Server:
                 config = ModelConfig.model_validate(params.get("config", {}))
                 provider = Provider(config)
                 emit = lambda event, data: self.event(request_id, event, data)
-                if params.get("resume") is True:
-                    if not self.pending_review:
-                        raise ValueError("没有可恢复的任务，请重新审查。")
-                    agent, original_question = self.pending_review
+                continuation = self.pending_review or (
+                    (self.last_agent, self.last_question) if self.last_agent else None
+                )
+                restart = params.get("restart") is True
+                if continuation and not restart:
+                    agent, original_question = continuation
                     agent.resume(
                         provider,
                         emit,
                         params.get("allow_related") is True,
-                        question if question != original_question else "",
+                        question
+                        if not self.pending_review or question != original_question
+                        else "",
                     )
-                    history_question = original_question + (
-                        "\n补充：" + question
-                        if question and question != original_question
-                        else ""
-                    )
+                    original_question = history_question = question or original_question
                 else:
+                    if params.get("resume") is True and not restart:
+                        raise ValueError("没有可恢复的任务，请重新审查。")
                     agent = Agent(
                         self.sources,
                         provider,
@@ -103,16 +161,18 @@ class Server:
                     )
                     original_question = history_question = question
                 self.pending_review = None
+                self.last_agent, self.last_question = agent, original_question
+                self.last_result = None
                 self.review_id = request_id
                 try:
                     result = await agent.run(question, self.history)
+                    self.last_result = result
                     self.history.append(
                         {
                             "user": history_question,
                             "result": result.get("review") or result.get("question"),
                         }
                     )
-                    self.history = self.history[-6:]
                 except BaseException:
                     if agent.messages:
                         self.pending_review = (agent, original_question)
@@ -125,6 +185,16 @@ class Server:
                         )
                     raise
                 finally:
+                    from .session_state import checkpoint
+
+                    if agent.messages:
+                        self.runs.append(
+                            {
+                                "question": history_question,
+                                "result": self.last_result,
+                                "checkpoint": checkpoint(agent),
+                            }
+                        )
                     self.review_id = None
             elif method in {
                 "add_text",
@@ -196,11 +266,20 @@ class Server:
             self.sources.clear()
             self.history.clear()
             self.pending_review = None
+            self.last_agent, self.last_result, self.last_question = None, None, ""
+            self.runs.clear()
             return {"cleared": True}
         if method == "remove_source":
+            source_id = params["source_id"]
+            used = self.last_agent.read if self.last_agent else set()
+            used = set(used) | {
+                tuple(item) for run in self.runs for item in run["checkpoint"]["read"]
+            }
+            if any(item[0] == source_id for item in used):
+                raise ValueError(
+                    "该材料已被审查使用，需保留以核对正文和历史引用。可新建会话后提交需要的材料。"
+                )
             self.sources.pop(params["source_id"], None)
-            self.history.clear()
-            self.pending_review = None
             return {"removed": True}
         if method == "add_pdf_pages":
             if (
@@ -213,12 +292,13 @@ class Server:
 
             pending = dict(self.sources)
             for item in data["sources"]:
-                source = Source.model_validate(item)
+                source = Source.model_validate(
+                    {**item, "original": data.get("original")}
+                )
                 ensure_capacity(pending, source)
                 pending[source.id] = source
             self.sources.update(pending)
-            self.pending_review = None
-            return data["sources"]
+            return [self.sources[item["id"]].model_dump() for item in data["sources"]]
         if method == "add_text":
             source = text_source(
                 params.get("text", ""), params.get("title") or "粘贴的协议"
@@ -257,7 +337,6 @@ class Server:
             )
         ensure_capacity(self.sources, source)
         self.sources[source.id] = source
-        self.pending_review = None
         return source.model_dump()
 
     async def serve(self):

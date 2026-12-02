@@ -9,19 +9,29 @@ const {
   HANDLE,
 } = require('../apps/desktop/electron/floating-geometry.cjs');
 
-test('settings validator migrates old context settings and rejects unsafe or invalid values', () => {
-  const old = {
+test('settings validator requires current fields and rejects unsafe or invalid values', () => {
+  const settings = {
     base_url: 'https://example.com/v1/',
     model: 'test',
     api_key: '',
     max_tokens: 4000,
     token_budget: 0,
+    context_window: 128000,
+    wire_api: 'chat',
+    reasoning_effort: '',
   };
-  assert.equal(validateSettings(old).context_window, 128000);
-  assert.equal(validateSettings({ ...old, context_window: 200000 }).context_window, 200000);
-  assert.throws(() => validateSettings({ ...old, context_window: 4000 }), /上下文/);
-  assert.throws(() => validateSettings({ ...old, base_url: 'http://example.com/v1' }), /HTTPS/);
-  assert.equal(validateSettings(old).base_url, 'https://example.com/v1');
+  for (const field of ['context_window', 'wire_api', 'reasoning_effort']) {
+    const incomplete = { ...settings };
+    delete incomplete[field];
+    assert.throws(() => validateSettings(incomplete));
+  }
+  assert.equal(validateSettings({ ...settings, context_window: 200000 }).context_window, 200000);
+  assert.throws(() => validateSettings({ ...settings, context_window: 4000 }), /上下文/);
+  assert.throws(
+    () => validateSettings({ ...settings, base_url: 'http://example.com/v1' }),
+    /HTTPS/,
+  );
+  assert.equal(validateSettings(settings).base_url, 'https://example.com/v1');
 });
 
 test('long reviews stay pending until explicitly cancelled', async (t) => {

@@ -14,6 +14,7 @@ const fs = require('node:fs/promises');
 const { EngineBridge } = require('./bridge.cjs');
 const { createFloatingShell } = require('./floating.cjs');
 const { validateSettings } = require('./model-settings.cjs');
+const { registerSessionFiles } = require('./session-files.cjs');
 
 let window,
   engine,
@@ -65,6 +66,7 @@ async function loadSettings() {
 }
 
 function registerHandlers() {
+  registerSessionFiles(handle, engine, window);
   handle('links:open', async (value) => {
     if (typeof value !== 'string') throw new Error('链接无效');
     const url = new URL(value);

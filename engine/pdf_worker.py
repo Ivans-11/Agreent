@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 from .sources import MAX_BYTES, image_source
+from .models import original_blob
 
 
 def render_pages(filename, pages):
@@ -21,6 +22,7 @@ def render_pages(filename, pages):
     if path.suffix.lower() != ".pdf" or path.stat().st_size > MAX_BYTES:
         raise ValueError("请选择不超过 20 MB 的 PDF。")
     sources = []
+    original = original_blob(path.read_bytes(), path.name)
     with pdfium.PdfDocument(str(path)) as doc:
         if any(p > len(doc) for p in pages):
             raise ValueError(f"此 PDF 共 {len(doc)} 页，所选页码超出范围。")
@@ -39,7 +41,7 @@ def render_pages(filename, pages):
                     source.warnings.append(
                         f"仅提交 PDF 第 {number}/{len(doc)} 页，其他页面未纳入审查。"
                     )
-                    sources.append(source.model_dump())
+                    sources.append({**source.model_dump(), "original": original})
                 finally:
                     bitmap.close()
             finally:
@@ -51,7 +53,11 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     try:
         request = json.loads(sys.stdin.readline())
-        result = {"sources": render_pages(request["path"], request["pages"])}
+        sources = render_pages(request["path"], request["pages"])
+        original = sources[0]["original"]
+        for source in sources:
+            source.pop("original")
+        result = {"sources": sources, "original": original}
     except ValueError as exc:
         result = {"error": str(exc)[:1000]}
     except Exception:

@@ -93,6 +93,8 @@ export interface WindowPermissions {
   screen_capture: boolean | null;
 }
 export interface Bridge {
+  saveSession(view: SessionView): Promise<boolean>;
+  loadSession(): Promise<RestoredSession | null>;
   shell?: {
     get(): Promise<ShellState>;
     menu(open: boolean): Promise<void>;
@@ -125,6 +127,23 @@ export interface Bridge {
   ): Promise<Source>;
   exportReport(content: string): Promise<boolean>;
   openExternal(url: string): Promise<void>;
+}
+
+export interface SessionView {
+  question: string;
+  selected: string;
+  showOriginal: boolean;
+  expanded: boolean;
+}
+export interface RestoredSession {
+  sources: Source[];
+  documents: OrganizedDocument[];
+  result: Result | null;
+  history: { user: string; result: Review | string }[];
+  recoverable: boolean;
+  tokens: number;
+  resume_model: string;
+  view: SessionView;
 }
 
 export type ShellAction = 'text' | 'url' | 'file' | 'capture' | 'preview' | 'settings';

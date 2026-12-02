@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from hashlib import sha256
 import re
+import base64
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -29,6 +30,7 @@ class Source(BaseModel):
     completeness: str = "unknown"
     image: str | None = None
     window_target: dict | None = None
+    original: dict | None = Field(default=None, exclude=True)
 
     def overview(self):
         return {
@@ -71,7 +73,16 @@ def text_source(text: str, title: str, kind="text", origin="", pages=None) -> So
         origin=origin,
         sha256=sha256(text.encode()).hexdigest(),
         blocks=blocks,
+        original=original_blob(text.encode("utf-8"), title + ".txt"),
     )
+
+
+def original_blob(data: bytes, name: str):
+    return {
+        "name": name,
+        "sha256": sha256(data).hexdigest(),
+        "data": "data:application/octet-stream;base64," + base64.b64encode(data).decode(),
+    }
 
 
 class Citation(BaseModel):

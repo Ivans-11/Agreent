@@ -234,7 +234,7 @@ async def test_responses_real_agent_retains_reasoning_and_tool_outputs(monkeypat
     assert len(requests) == 3
 
 
-def test_responses_images_and_default_backwards_compatibility():
+def test_responses_images_and_default_chat_endpoint():
     config = ModelConfig(base_url="http://localhost/v1", model="test")
     assert config.wire_api == "chat" and config.endpoint().endswith("/chat/completions")
     payload = request_payload(

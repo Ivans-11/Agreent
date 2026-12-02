@@ -32,6 +32,7 @@ class Agent:
         self.context = ContextManager(provider.config) if provider else None
         self.active_call = None
         self.pending_images = []
+        self.compacted_segments = []
 
     def resume(self, provider, emit, allow_related, question):
         old = self.provider.config
@@ -182,6 +183,7 @@ class Agent:
             replacement = await context.compact(
                 messages, tools, self.complete, self.state_index(), rejected=rejected
             )
+            self.compacted_segments.append(messages)
             self.windows.reset()
             self.messages = replacement
             return replacement
@@ -245,6 +247,14 @@ class Agent:
                                 "instruction": "修正引用后重新提交，不能展示未经校验的依据。",
                             }
                         else:
+                            messages.append(
+                                {
+                                    "role": "tool",
+                                    "tool_call_id": call["id"],
+                                    "content": '{"status":"completed"}',
+                                }
+                            )
+                            self.active_call = None
                             return {
                                 "status": "completed",
                                 "review": review.model_dump(),
@@ -261,6 +271,14 @@ class Agent:
                             or len(question_text) > 1000
                         ):
                             raise ValueError("请输入简短、具体的问题")
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": call["id"],
+                                "content": '{"status":"waiting"}',
+                            }
+                        )
+                        self.active_call = None
                         return {
                             "status": "waiting",
                             "question": question_text,

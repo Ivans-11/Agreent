@@ -1,6 +1,8 @@
 const { test, expect } = require('@playwright/test');
 const { createServer } = require('node:http');
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const os = require('node:os');
 const { EngineBridge } = require('../../apps/desktop/electron/bridge.cjs');
 
 test('real UI and Python engine: submit, tool loop, citation, follow-up, export, clear', async ({
@@ -13,10 +15,16 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     '除法律另有规定或服务方原因外，已经生效的会员费用不予退还。',
   ];
   let failedOnce = false;
+  const continuations = [];
   const provider = createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
     const payload = JSON.parse(body);
+    const latest = payload.messages.findLast((m) => m.role === 'user');
+    if (typeof latest?.content === 'string') {
+      const value = JSON.parse(latest.content);
+      if (value.resume) continuations.push(value);
+    }
     const material = JSON.parse(payload.messages.find((m) => m.role === 'user').content)
       .materials[0];
     const read = payload.messages.find((m) => m.role === 'tool');
@@ -120,14 +128,18 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
   const python =
     process.env.AGREEMENT_PYTHON ||
     path.resolve('.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  const engine = new EngineBridge(python, ['-m', 'engine'], { cwd: path.resolve('.') }, (event) => {
-    page
-      .evaluate(
-        (value) => window.dispatchEvent(new CustomEvent('engine-test-event', { detail: value })),
-        event,
-      )
-      .catch(() => {});
-  });
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'agreement-archive-ui-'));
+  const archivePath = path.join(folder, 'session.ars');
+  const startEngine = () =>
+    new EngineBridge(python, ['-m', 'engine'], { cwd: path.resolve('.') }, (event) => {
+      page
+        .evaluate(
+          (value) => window.dispatchEvent(new CustomEvent('engine-test-event', { detail: value })),
+          event,
+        )
+        .catch(() => {});
+    });
+  let engine = startEngine();
   let exported = '';
   await page.exposeFunction('engineRequest', (id, method, params) =>
     engine.request(method, method === 'review' ? { ...params, config: settings } : params, id),
@@ -136,11 +148,33 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     exported = content;
     return true;
   });
+  await page.exposeFunction('saveArchive', async (view, behavior) => {
+    if (behavior === 'cancel') return false;
+    if (behavior === 'fail') throw new Error('模拟归档写入失败');
+    await engine.request('save_session', { path: archivePath, view });
+    return true;
+  });
+  await page.exposeFunction('loadArchive', () =>
+    engine.request('load_session', { path: archivePath }),
+  );
+  await page.exposeFunction('bindTestWindow', () =>
+    engine.request('add_text', { text: '新窗口中的退款约定。', title: '补充协议窗口' }),
+  );
   await page.addInitScript((settings) => {
     window.agreement = {
       request: (...args) => window.engineRequest(...args),
       getSettings: async () => ({ ...settings, api_key: '', secure_storage: false }),
       exportReport: (content) => window.exportRecord(content),
+      saveSession: (view) => window.saveArchive(view, window.saveBehavior),
+      loadSession: () => window.loadArchive(),
+      listWindows: async () => [{ id: 'window:7', name: '补充协议窗口' }],
+      getWindowPermissions: async () => ({
+        platform: 'darwin',
+        application: true,
+        engine: true,
+        screen_capture: true,
+      }),
+      bindWindow: () => window.bindTestWindow(),
       onEvent: (callback) => {
         const listener = (e) => callback(e.detail);
         window.addEventListener('engine-test-event', listener);
@@ -229,14 +263,89 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
       fullPage: true,
       animations: 'disabled',
     });
-    await page.getByRole('button', { name: '清空会话', exact: true }).click();
+    await page.getByLabel('你的用途或关注点').fill('归档后的追问');
+    await page.getByRole('button', { name: '会话归档', exact: true }).click();
+    const archiveDialog = page.getByRole('dialog', { name: '会话归档' });
+    await expect(archiveDialog.getByRole('button', { name: '导入会话归档' })).toBeDisabled();
+    await archiveDialog.getByRole('button', { name: '保存会话归档' }).click();
+    await expect(archiveDialog.getByRole('status')).toContainText('会话已保存');
+    await archiveDialog.getByRole('button', { name: '关闭归档' }).click();
+    await page.getByRole('button', { name: '新建会话', exact: true }).click();
+    await page.getByRole('button', { name: '取消新建', exact: true }).click();
+    await expect(page.locator('.document-content')).toContainText(clauses[0]);
+    await page.getByRole('button', { name: '新建会话', exact: true }).click();
+    await page.getByRole('button', { name: '不保存，直接新建', exact: true }).click();
     await expect(page.locator('.source-item')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: '添加一份协议', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '开始审查', exact: true })).toHaveCount(0);
+    engine.stop();
+    engine = startEngine(); // No in-memory state survives this process replacement.
+    await page.reload();
+    await page.getByRole('button', { name: '会话归档', exact: true }).click();
+    await page.getByRole('button', { name: '导入会话归档', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: '会话归档' })).toHaveCount(0);
+    await expect(page.locator('.document-content')).toContainText(clauses[0]);
+    await expect(page.getByLabel('你的用途或关注点')).toHaveValue('归档后的追问');
+    await expect(page.getByRole('button', { name: '恢复任务', exact: true })).toBeDisabled();
+    await expect(page.getByText('历次审查记录 · 2', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '原文依据 1 ↗' }).first().click();
+    await expect(page.locator('mark')).toHaveText(clauses[0]);
+    await page.getByLabel('同意将本次材料与问题发送给上述模型服务').check();
+    await page.getByRole('button', { name: '恢复任务', exact: true }).click();
+    await expect(page.getByText('历次审查记录 · 3', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '文本', exact: true }).click();
+    await page.getByLabel('协议正文').fill('额外补充的使用条件。');
+    await page.getByRole('button', { name: '添加文字', exact: true }).click();
+    await expect(page.getByText('已添加新材料，继续审查后更新结论。')).toBeVisible();
+    await expect(page.getByText('历次审查记录 · 3', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '原文依据 1 ↗' }).first().click();
+    await expect(page.locator('.document-content')).toContainText(clauses[0]);
+    await expect(page.getByRole('button', { name: '继续审查', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: '窗口', exact: true }).click();
+    await page.getByRole('button', { name: '补充协议窗口', exact: true }).click();
+    await page.getByRole('button', { name: '允许并开始审查', exact: true }).click();
+    await expect(page.getByText('历次审查记录 · 4', { exact: true })).toBeVisible();
+    await expect(page.locator('.document-content')).toContainText(clauses[0]);
+    expect(continuations.at(-1).state.materials).toHaveLength(3);
+    expect(continuations.at(-1).state.documents).toHaveLength(1);
+    await page.getByRole('button', { name: '新建会话', exact: true }).click();
+    const newDialog = page.getByRole('dialog', { name: '新建会话' });
+    await page.evaluate(() => {
+      window.saveBehavior = 'cancel';
+    });
+    await newDialog.getByRole('button', { name: '保存并新建' }).click();
+    await expect(newDialog).toBeVisible();
+    await expect(page.getByText('历次审查记录 · 4', { exact: true })).toBeVisible();
+    await page.evaluate(() => {
+      window.saveBehavior = 'fail';
+    });
+    await newDialog.getByRole('button', { name: '保存并新建' }).click();
+    await expect(newDialog.getByRole('alert')).toContainText('模拟归档写入失败');
+    await page.evaluate(() => {
+      window.saveBehavior = '';
+    });
+    await newDialog.getByRole('button', { name: '保存并新建' }).click();
+    await expect(newDialog).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '添加一份协议' })).toBeVisible();
+    await expect(page.locator('.document-content')).not.toContainText(clauses[0]);
+    await page.getByRole('button', { name: '会话归档', exact: true }).click();
+    await page.getByRole('button', { name: '导入会话归档', exact: true }).click();
+    await expect(page.getByText('历次审查记录 · 4', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '材料 3', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '窗口', exact: true }).click();
+    await page.getByRole('button', { name: '补充协议窗口', exact: true }).click();
+    await page.getByRole('button', { name: '允许并开始审查', exact: true }).click();
+    await expect(page.getByText('历次审查记录 · 5', { exact: true })).toBeVisible();
+    await expect(page.locator('.document-content')).toContainText(clauses[0]);
+    expect(continuations.at(-1).state.materials).toHaveLength(4);
+    await page.getByRole('button', { name: '新建会话', exact: true }).click();
+    await page.screenshot({ path: 'test-results/new-session.png', fullPage: true });
+    await page.getByRole('button', { name: '取消新建', exact: true }).click();
     expect(errors).toEqual([]);
   } finally {
     engine.stop();
     provider.closeAllConnections();
     await new Promise((resolve) => provider.close(resolve));
+    await fs.rm(folder, { recursive: true, force: true });
   }
 });

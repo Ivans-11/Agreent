@@ -41,4 +41,6 @@ contextBridge.exposeInMainWorld('agreement', {
     ipcRenderer.invoke('windows:bind', id, allowScroll, allowInteract, allowCapture, allowFollow),
   exportReport: (content) => ipcRenderer.invoke('report:export', content),
   openExternal: (url) => ipcRenderer.invoke('links:open', url),
+  saveSession: (view) => ipcRenderer.invoke('session:save', view),
+  loadSession: () => ipcRenderer.invoke('session:load'),
 });

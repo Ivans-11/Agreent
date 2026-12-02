@@ -114,7 +114,8 @@ finally:
     await launcher.getByRole('button', { name: '查看审查', exact: true }).click();
     await page.getByRole('button', { name: '展开', exact: true }).click();
     assert.match(await page.locator('.original-content').innerText(), /剩余已购会员期限继续有效/);
-    await page.getByRole('button', { name: '清空会话', exact: true }).click();
+    await page.getByRole('button', { name: '新建会话', exact: true }).click();
+    await page.getByRole('button', { name: '不保存，直接新建', exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll('.source-item').length === 0);
     await fs.mkdir('test-results', { recursive: true });
     await page.screenshot({ path: path.resolve('test-results/native-desktop.png') });

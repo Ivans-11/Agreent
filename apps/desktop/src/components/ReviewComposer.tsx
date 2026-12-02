@@ -46,7 +46,7 @@ export default function ReviewComposer(props: Props) {
   const showOptions = !consent || optionsOpen;
   return (
     <section className="review-composer" aria-label="审查输入">
-      {recoverable && !busy && (
+      {(recoverable || hasHistory) && !busy && (
         <p className="recovery-note">
           进度和正文已保留，可继续处理；也可以
           <button disabled={!consent} onClick={onRestart}>
