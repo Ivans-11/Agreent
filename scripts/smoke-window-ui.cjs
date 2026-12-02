@@ -31,6 +31,8 @@ async function checkWindowStart(app, panel, fixturePage, fixture) {
     await panel.evaluate(() => window.agreement.shell.open('capture'));
     const dialog = panel.getByRole('dialog', { name: '审查窗口协议' });
     await dialog.getByRole('button', { name: fixture.title, exact: true }).click();
+    await dialog.getByText('读取选项', { exact: true }).click();
+    await dialog.getByLabel('允许截图理解与定位操作（需要视觉模型）').uncheck();
     await expect(dialog.getByRole('button', { name: '允许并开始审查' })).toBeVisible();
     assert.equal(service.steps(), 0, 'Choosing the window must not call the model');
     await panel.screenshot({ path: 'test-results/native-window-start.png' });

@@ -1,6 +1,7 @@
 """Windows UI Automation adapter with window-bound element operations."""
 
 from collections import deque
+import time
 from .window_policy import MAX_NODES
 
 
@@ -134,3 +135,46 @@ class WindowsWindow:
             node.iface_selection_item.Select()
         else:
             node.iface_invoke.Invoke()
+
+    def focus(self):
+        self.window.set_focus()
+        time.sleep(0.15)
+
+    def is_foreground(self):
+        import win32gui
+
+        return win32gui.GetForegroundWindow() == self.binding["handle"]
+
+    def point_act(self, point, action):
+        from pywinauto import mouse
+        import win32gui
+        import win32con
+
+        # UI Automation and input coordinates are physical pixels in the DPI-aware worker.
+        hit = win32gui.WindowFromPoint((round(point[0]), round(point[1])))
+        root = win32gui.GetAncestor(hit, win32con.GA_ROOT)
+        if root != self.binding["handle"] or win32gui.GetForegroundWindow() != root:
+            raise ValueError("目标位置被遮挡或不属于所选窗口，未执行操作。")
+        if action == "click":
+            mouse.click(coords=(round(point[0]), round(point[1])))
+        else:
+            mouse.scroll(
+                coords=(round(point[0]), round(point[1])),
+                wheel_dist=-5 if action == "scroll_down" else 5,
+            )
+
+
+def foreground_window():
+    from pywinauto import Desktop
+    import win32gui
+
+    handle = win32gui.GetForegroundWindow()
+    if not handle:
+        return None
+    window = Desktop(backend="uia").window(handle=handle).wrapper_object()
+    return {
+        "handle": handle,
+        "pid": window.process_id(),
+        "identity": list(window.element_info.element.GetRuntimeId()),
+        "title": window.window_text(),
+    }

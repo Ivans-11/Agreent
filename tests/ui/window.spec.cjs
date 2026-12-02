@@ -100,7 +100,13 @@ test('select then start runs review without separate consent checkboxes or typed
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('通过哪个渠道购买？', { exact: true })).toBeVisible();
   const calls = await page.evaluate(() => window.calls);
-  expect(calls.find((c) => c.method === 'bind').args).toEqual(['window:7:0', true, true, false]);
+  expect(calls.find((c) => c.method === 'bind').args).toEqual([
+    'window:7:0',
+    true,
+    true,
+    true,
+    true,
+  ]);
   expect(calls.filter((c) => c.method === 'review')).toHaveLength(1);
   expect(calls.find((c) => c.method === 'review').params).toMatchObject({
     consent: true,
@@ -116,10 +122,32 @@ test('read-only option and question reach the review unchanged', async ({ page }
   await page.getByLabel('关注点').fill('取消后还能用吗？');
   await page.getByRole('button', { name: '允许并开始审查' }).click();
   const calls = await page.evaluate(() => window.calls);
-  expect(calls.find((c) => c.method === 'bind').args).toEqual(['window:7:0', false, false, false]);
+  expect(calls.find((c) => c.method === 'bind').args).toEqual([
+    'window:7:0',
+    false,
+    false,
+    true,
+    false,
+  ]);
   expect(calls.find((c) => c.method === 'review').params.question).toContain(
     '我的关注点：取消后还能用吗？',
   );
+});
+
+test('visual operations and following opened windows use separate choices', async ({ page }) => {
+  await setup(page);
+  await page.getByText('读取选项', { exact: true }).click();
+  await expect(page.getByLabel('允许截图理解与定位操作（需要视觉模型）')).toBeChecked();
+  await page.getByLabel('接续读取协议入口打开的新窗口或浏览器页面').uncheck();
+  await page.getByRole('button', { name: '允许并开始审查' }).click();
+  const calls = await page.evaluate(() => window.calls);
+  expect(calls.find((c) => c.method === 'bind').args).toEqual([
+    'window:7:0',
+    true,
+    true,
+    true,
+    false,
+  ]);
 });
 
 test('permission failure preserves selection and never starts model review', async ({ page }) => {
@@ -162,6 +190,8 @@ test('screen permission guidance keeps text-only review available', async ({ pag
   expect(await page.evaluate(() => window.calls.some((c) => c.method === 'screen-settings'))).toBe(
     true,
   );
+  await page.getByText('读取选项', { exact: true }).click();
+  await page.getByLabel('允许截图理解与定位操作（需要视觉模型）').uncheck();
   await page.getByRole('button', { name: '允许并开始审查' }).click();
   const bind = await page.evaluate(() => window.calls.find((c) => c.method === 'bind'));
   expect(bind.args[3]).toBe(false);

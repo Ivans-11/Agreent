@@ -43,7 +43,7 @@ class Agent:
             raise ValueError("恢复须使用原模型服务、模型和接口类型；更换后请重新审查。")
         self.provider, self.emit, self.allow_related = provider, emit, allow_related
         self.windows.emit = emit
-        self.windows.observations.clear()
+        self.windows.reset()
         if self.context and (
             self.context.capacity != new.context_window
             or self.context.reserve != new.max_tokens
@@ -107,6 +107,9 @@ class Agent:
                     "allow_capture": bool(
                         s.window_target and s.window_target.get("allow_capture")
                     ),
+                    "allow_follow": bool(
+                        s.window_target and s.window_target.get("allow_follow")
+                    ),
                 }
                 for s in self.sources.values()
             ],
@@ -143,7 +146,7 @@ class Agent:
             close_interrupted_calls(self.messages, self.active_call)
             self.active_call = None
             self.flush_images()
-            self.windows.observations.clear()
+            self.windows.reset()
             raise
 
     async def _run(self, question: str, history: list[dict]):
@@ -179,7 +182,7 @@ class Agent:
             replacement = await context.compact(
                 messages, tools, self.complete, self.state_index(), rejected=rejected
             )
-            self.windows.observations.clear()
+            self.windows.reset()
             self.messages = replacement
             return replacement
 

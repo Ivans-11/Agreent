@@ -121,6 +121,7 @@ export interface Bridge {
     allowScroll: boolean,
     allowInteract?: boolean,
     allowCapture?: boolean,
+    allowFollow?: boolean,
   ): Promise<Source>;
   exportReport(content: string): Promise<boolean>;
 }

@@ -46,13 +46,36 @@ def operate(
     expected=None,
     element_id=None,
     screenshot=False,
+    visual=None,
+    expected_image=None,
+    expected_title=None,
+    focus_window=False,
 ):
-    if bind and (action or scroll):
+    if bind and (action or scroll or visual):
         raise ValueError("绑定窗口时不能执行操作。")
     if screenshot and target.get("allow_capture") is not True:
         raise ValueError("用户未允许继续截取这个窗口。")
     native = adapter(target, bind)
+    if expected_title is not None and native.binding["title"] != expected_title:
+        raise ValueError("目标协议页面已变化，请重新发现窗口后读取。")
+    if focus_window and screenshot and target.get("allow_interact"):
+        native.focus()
+        native = adapter(target)
     before, controls = observation(native)
+    if visual:
+        from .window_visual import validate_point
+        from .window_capture import capture
+
+        if not screenshot or not target.get("allow_capture"):
+            raise ValueError("截图操作需要截图授权及最新观察。")
+        if before["fingerprint"] != expected:
+            raise ValueError("窗口位置或内容已变化，请重新观察。")
+        if not native.is_foreground():
+            raise ValueError("目标窗口当前未置前，请重新截图观察后操作。")
+        point = validate_point(
+            target, visual, expected_image, capture(native.binding), native.bounds
+        )
+        action = visual["action"]
     if scroll:
         action = "scroll_down"
         options = [c for c in before["controls"] if action in c["actions"]]
@@ -62,10 +85,14 @@ def operate(
             )
         element_id, expected = options[0]["id"], before["fingerprint"]
     if action:
-        element = validate_action(
-            target, before, controls, action, expected, element_id
-        )
-        native.act(element, action)
+        if not visual:
+            element = validate_action(
+                target, before, controls, action, expected, element_id
+            )
+        if visual:
+            native.point_act(point, action)
+        else:
+            native.act(element, action)
         # A bounded wait for asynchronously expanded or navigated content; observe again if still loading.
         time.sleep(0.35)
         try:

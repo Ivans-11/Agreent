@@ -37,3 +37,6 @@ def test_conditional_tools_follow_material_and_user_permissions():
     assert "fetch_related_document" not in names(
         {source.id: source}, allow_related=False
     )
+    assert not ({"visual_window", "follow_window"} & allowed)
+    source.window_target.update(allow_capture=True, allow_follow=True)
+    assert {"visual_window", "follow_window"} <= names({source.id: source})

@@ -31,7 +31,8 @@ export default function Capture({
   const [mode, setMode] = useState<'agent' | 'snapshot'>('agent');
   const [question, setQuestion] = useState(initialQuestion);
   const [readOnly, setReadOnly] = useState(false);
-  const [allowCapture, setAllowCapture] = useState(false);
+  const [allowCapture, setAllowCapture] = useState(true);
+  const [allowFollow, setAllowFollow] = useState(true);
   const [permissions, setPermissions] = useState<WindowPermissions | null>(null);
 
   async function checkPermissions() {
@@ -75,7 +76,13 @@ export default function Capture({
     setMessage('');
     try {
       // Choosing a window alone never binds it, acts on it or sends it to a model.
-      const source = await api!.bindWindow(selected.id, !readOnly, !readOnly, allowCapture);
+      const source = await api!.bindWindow(
+        selected.id,
+        !readOnly,
+        !readOnly,
+        allowCapture,
+        !readOnly && allowFollow,
+      );
       const purpose = question.trim();
       const instruction = readOnly
         ? `请审查《${selected.name}》窗口当前可读取的协议内容，说明主要约定、适用条件与潜在风险；材料不足时说明缺口。`
@@ -249,8 +256,19 @@ export default function Capture({
                       disabled={busy}
                       onChange={(e) => setAllowCapture(e.target.checked)}
                     />
-                    允许截图辅助理解（需要视觉模型）
+                    允许截图理解与定位操作（需要视觉模型）
                   </label>
+                  {!readOnly && (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={allowFollow}
+                        disabled={busy}
+                        onChange={(e) => setAllowFollow(e.target.checked)}
+                      />
+                      接续读取协议入口打开的新窗口或浏览器页面
+                    </label>
+                  )}
                   <p className="small muted">
                     文字读取需要系统辅助功能权限；截图另需屏幕录制权限。操作失败时会提示补充材料。
                   </p>
@@ -264,6 +282,7 @@ export default function Capture({
                       <p className="small muted">
                         点击下方按钮，即允许读取整个所选窗口{readOnly ? '' : '并进行上述操作'}
                         ，将读取内容{allowCapture ? '、窗口截图' : ''}和问题发送给该模型。
+                        {!readOnly && allowFollow && '也允许接续读取上述操作打开的相关协议窗口。'}
                       </p>
                       {existingTitles.length > 0 && (
                         <details className="window-existing">
@@ -293,7 +312,9 @@ export default function Capture({
                       </button>
                     </>
                   )}
-                  <p className="small muted">可随时停止。不会代你同意协议、付款或提交表单。</p>
+                  <p className="small muted">
+                    可随时停止。操作仅用于协议阅读，不用于同意协议、付款或提交表单。
+                  </p>
                 </div>
               </>
             ) : (

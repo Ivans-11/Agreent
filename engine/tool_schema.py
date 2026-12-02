@@ -82,13 +82,13 @@ TOOLS = [
     ),
     tool(
         "observe_window",
-        "刷新 has_window=true 的绑定窗口，返回 source 材料索引、observation_id 和带 actions 的控件列表。文字须另用 read_source 读取。screenshot=true 另返回可直接查看的图像，要求该窗口 allow_capture 且模型支持视觉；false 只读文字和控件。无控件时仍可读取材料，不猜坐标。",
+        "刷新绑定窗口，返回 source、observation_id、控件和可接续的协议窗口候选。文字须 read_source。screenshot=true 返回图像及 screenshot_size，要求 allow_capture 和视觉模型。控件不足时可先截图再 visual_window。点击后新窗口尚未加载时可再次观察，勿重复点击。",
         {"source_id": {"type": "string"}, "screenshot": {"type": "boolean"}},
         ["source_id", "screenshot"],
     ),
     tool(
         "interact_window",
-        "操作绑定窗口最新观察中的控件，action 须来自该控件的 actions。滚动要求 allow_scroll，其余动作要求 allow_interact。操作后自动返回新观察和材料索引，沿用上次截图模式，文字须 read_source。观察过期则重新 observe_window；已执行但读取失败时勿重复动作。不得接受协议、付款或跨窗口操作。",
+        "操作最新观察中的控件，action 须来自控件的 actions。操作后自动返回新观察和材料索引，沿用截图模式，文字须 read_source。观察过期须重读；已执行但读取失败时勿重复动作。返回 window_candidates 时可 follow_window。不得接受协议、付款或提交。",
         {
             "source_id": {"type": "string"},
             "observation_id": {"type": "string"},
@@ -99,6 +99,29 @@ TOOLS = [
             },
         },
         ["source_id", "observation_id", "element_id", "action"],
+    ),
+    tool(
+        "visual_window",
+        "没有合适控件时，根据最新窗口截图点击可见协议入口或滚动阅读区域。x/y 是返回图像的像素坐标（左上为原点，见 screenshot_size），不是屏幕坐标；label 填可见入口原文或滚动区域描述。仅 allow_capture 及相应操作授权下可用。画面改变会拒绝动作，须重观。操作后返回新截图与候选窗口；不得点击同意、登录、付费、提交等。",
+        {
+            "source_id": {"type": "string"},
+            "observation_id": {"type": "string"},
+            "x": {"type": "number", "minimum": 0},
+            "y": {"type": "number", "minimum": 0},
+            "label": {"type": "string", "minLength": 1, "maxLength": 160},
+            "action": {"type": "string", "enum": ["click", "scroll_down", "scroll_up"]},
+        },
+        ["source_id", "observation_id", "x", "y", "label", "action"],
+    ),
+    tool(
+        "follow_window",
+        "接续点击协议入口后发现的相关新窗口或浏览器页面。source_id 使用产生候选的原窗口材料，candidate_id 必须来自最近 window_candidates；不能传任意窗口编号。继承原窗口读取授权，返回新 source，之后按新 source_id 继续读取。仅 allow_follow 下可用；登录页或无相关候选时请用户选择。",
+        {
+            "source_id": {"type": "string"},
+            "candidate_id": {"type": "string"},
+            "screenshot": {"type": "boolean"},
+        },
+        ["source_id", "candidate_id", "screenshot"],
     ),
     tool(
         "ask_user",
@@ -124,6 +147,8 @@ TOOL_ORDER = [
     "fetch_related_document",
     "observe_window",
     "interact_window",
+    "visual_window",
+    "follow_window",
     "organize_document",
     "read_document",
     "ask_user",
@@ -153,6 +178,13 @@ def available_tools(sources, documents, allow_related):
         enabled.add("observe_window")
     if any(w.get("allow_scroll") or w.get("allow_interact") for w in windows):
         enabled.add("interact_window")
+    if any(
+        w.get("allow_capture") and (w.get("allow_interact") or w.get("allow_scroll"))
+        for w in windows
+    ):
+        enabled.add("visual_window")
+    if any(w.get("allow_follow") for w in windows):
+        enabled.add("follow_window")
     return sorted(
         (t for t in TOOLS if t["function"]["name"] in enabled),
         key=lambda t: TOOL_ORDER.index(t["function"]["name"]),

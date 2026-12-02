@@ -234,6 +234,7 @@ class Server:
                 params.get("allow_scroll") is True,
                 params.get("allow_interact") is True,
                 params.get("allow_capture") is True,
+                params.get("allow_follow") is True,
             )
         elif method == "add_file":
             path = Path(params["path"])

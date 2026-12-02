@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>画布协议入口</title>
+<style>body{margin:0;background:white;color:#26332f;font:16px sans-serif}p,h1{margin:24px}canvas{display:block}</style>
+<canvas width="600" height="400"></canvas>
+<script>
+// Human-written native interaction fixture, not real platform content or model evaluation.
+if (location.search) {
+  document.title = '会员服务协议 · 视觉交互测试';
+  document.body.innerHTML = '<h1>会员服务协议</h1><p>取消续费后，已购期限继续有效。</p><p style="margin-top:1100px">协议正文结束。</p>';
+} else {
+  const canvas = document.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.font = '22px sans-serif';
+  ctx.fillStyle = '#26332f';
+  ctx.fillText('关于本测试应用', 90, 80);
+  ctx.fillStyle = '#286653';
+  ctx.fillText('服务协议', 100, 150);
+  canvas.onclick = (event) => {
+    if (event.offsetX > 90 && event.offsetX < 250 && event.offsetY > 120 && event.offsetY < 170)
+      window.open(location.href + '?document=1');
+  };
+}
+</script></html>

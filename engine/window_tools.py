@@ -42,7 +42,12 @@ def window_source(result):
 
 
 async def bind_window(
-    identifier, title, allow_scroll, allow_interact=False, allow_capture=False
+    identifier,
+    title,
+    allow_scroll,
+    allow_interact=False,
+    allow_capture=False,
+    allow_follow=False,
 ):
     result = await window_operation(
         {"handle": window_number(identifier), "title": title}, bind=True
@@ -51,4 +56,5 @@ async def bind_window(
     source.window_target["allow_scroll"] = allow_scroll
     source.window_target["allow_interact"] = allow_interact
     source.window_target["allow_capture"] = allow_capture
+    source.window_target["allow_follow"] = allow_follow and allow_interact
     return source

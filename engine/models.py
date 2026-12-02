@@ -46,6 +46,9 @@ class Source(BaseModel):
             "allow_capture": bool(
                 self.window_target and self.window_target.get("allow_capture")
             ),
+            "allow_follow": bool(
+                self.window_target and self.window_target.get("allow_follow")
+            ),
         }
 
 

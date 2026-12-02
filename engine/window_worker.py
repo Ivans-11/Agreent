@@ -7,6 +7,15 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     try:
         request = json.loads(sys.stdin.readline())
+        if request.get("discover_navigation"):
+            from .window_navigation import discover
+
+            print(
+                json.dumps(
+                    {"candidates": discover(request["baseline"], request["target"])}
+                )
+            )
+            return
         if request.get("permissions"):
             if sys.platform == "darwin":
                 import ApplicationServices as AX
@@ -31,6 +40,10 @@ def main():
                 expected=request.get("expected"),
                 element_id=request.get("element_id"),
                 screenshot=request.get("screenshot", False),
+                visual=request.get("visual"),
+                expected_image=request.get("expected_image"),
+                expected_title=request.get("expected_title"),
+                focus_window=request.get("focus_window", False),
             )
         )
     except ValueError as exc:

@@ -1,5 +1,9 @@
 import time
 import json
+import base64
+from io import BytesIO
+
+from PIL import Image
 
 import pytest
 
@@ -7,6 +11,12 @@ from engine import windows, window_tools
 from engine.agent import Agent
 from engine.models import text_source
 from engine.window_policy import observation, reading_actions
+
+
+def screenshot(color="white", size=(600, 500)):
+    output = BytesIO()
+    Image.new("RGB", size, color).save(output, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(output.getvalue()).decode()
 
 
 class Window:
@@ -37,6 +47,9 @@ class Window:
 
     def text(self):
         return self.body, False
+
+    def focus(self):
+        pass
 
     def act(self, node, action):
         self.acted.append((node, action))
@@ -200,7 +213,7 @@ async def test_screenshot_permission_failure_and_image_reference(monkeypatch, wi
     )
     assert "屏幕录制" in seen["image_error"] and image is None
     monkeypatch.setattr(
-        window_capture, "capture", lambda *a: "data:image/jpeg;base64,dGVzdA=="
+        window_capture, "capture", lambda *a: screenshot()
     )
     seen, image = await agent.execute(
         "observe_window", {"source_id": source.id, "screenshot": True}
@@ -222,7 +235,7 @@ async def test_image_only_pages_keep_capture_after_scrolling(monkeypatch, window
         page[0] += 1 if action == "scroll_down" else -1
 
     monkeypatch.setattr(window, "act", scroll)
-    monkeypatch.setattr(window_capture, "capture", lambda *a: f"data:image/jpeg;base64,page{page[0]}")
+    monkeypatch.setattr(window_capture, "capture", lambda *a: screenshot((page[0], 0, 0)))
     seen, first = await agent.execute("observe_window", {"source_id": source.id, "screenshot": True})
     seen, second = await agent.execute("scroll_window", {"source_id": source.id})
     assert second and second != first and not seen["unchanged"]

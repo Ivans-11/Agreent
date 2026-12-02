@@ -37,6 +37,12 @@ def list_windows():
             for w in cache[pid]
             if all(abs(a - b) <= 2 for a, b in zip(reader.rect(w), bounds))
         ]
+        if len(matches) > 1 and entry.get(q.kCGWindowName):
+            matches = [
+                w
+                for w in matches
+                if reader.attr(w, "AXTitle") == entry[q.kCGWindowName]
+            ]
         if len(matches) == 1:
             title = reader.attr(matches[0], "AXTitle")
             if title:
@@ -107,6 +113,12 @@ class MacWindow:
             for w in self.attr(application, "AXWindows") or []
             if all(abs(a - b) <= 2 for a, b in zip(self.rect(w), self.bounds))
         ]
+        if len(matches) > 1 and entry.get(Quartz.kCGWindowName):
+            matches = [
+                w
+                for w in matches
+                if self.attr(w, "AXTitle") == entry[Quartz.kCGWindowName]
+            ]
         if len(matches) != 1:
             raise ValueError("无法唯一对应所选窗口与辅助功能窗口，请恢复窗口后重试。")
         self.window = matches[0]
@@ -301,36 +313,153 @@ class MacWindow:
     def scroll_area(self, node, action):
         # Native wheel fallback only for an observed AX scroll area in the selected foreground window.
         q = self.Quartz
-        self.application.activateWithOptions_(1)
-        if self.AX.AXUIElementPerformAction(self.window, "AXRaise"):
-            raise ValueError("无法将所选窗口置前，请手动切换到该窗口。")
-        time.sleep(0.15)
+        self.focus()
         x, y, w, h = self.visible_rect(node)
         if w < 20 or h < 20:
             raise ValueError("可见页面区域过小，请恢复窗口后重试。")
         point = (x + w / 2, y + h / 2)
-        # CG lists also contain input-transparent desktop overlays. Ask AX which
-        # application/window actually receives input here instead of guessing by layer.
-        error, hit = self.AX.AXUIElementCopyElementAtPosition(
-            self.AX.AXUIElementCreateSystemWide(), *point, None
-        )
-        if error or hit is None:
-            raise ValueError("无法确认滚动区域，请手动滚动后重新观察。")
-        error, pid = self.AX.AXUIElementGetPid(hit, None)
-        hit_window = self.attr(hit, "AXWindow")
-        if self.attr(hit, "AXRole") == "AXWindow":
-            hit_window = hit
-        if (
-            error
-            or pid != self.binding["pid"]
-            or not self.application.isActive()
-            or hit_window is None
-            or any(abs(a - b) > 2 for a, b in zip(self.rect(hit_window), self.bounds))
-        ):
-            raise ValueError("所选滚动区域被其他窗口遮挡，请先移开遮挡窗口。")
+        self.check_point(point)
         amount = round(min(h * 0.7, 500)) * (-1 if action == "scroll_down" else 1)
         event = q.CGEventCreateScrollWheelEvent(
             None, q.kCGScrollEventUnitPixel, 1, amount
         )
         q.CGEventSetLocation(event, point)
         q.CGEventPost(q.kCGHIDEventTap, event)
+
+    def focus(self):
+        self.application.activateWithOptions_(1)
+        if self.AX.AXUIElementPerformAction(self.window, "AXRaise"):
+            raise ValueError("无法将所选窗口置前，请手动切换后重新观察。")
+        time.sleep(0.15)
+
+    def is_foreground(self):
+        return bool(self.application.isActive())
+
+    def check_point(self, point):
+        """AX hit testing first; use AppKit's window hit test when AX cannot hit.
+
+        Self-drawn views may provide neither an AX element nor its AXWindow.
+        A failed element query is not evidence that the point is outside the window.
+        AppKit accounts for input-transparent overlays, unlike CG window stacking.
+        The fallback never overrides a known conflicting AX hit.
+        """
+        x, y, w, h = self.bounds
+        if not self.application.isActive() or not (
+            x <= point[0] < x + w and y <= point[1] < y + h
+        ):
+            raise ValueError("目标位置不在所选前台窗口内，未执行操作。")
+        error, hit = self.AX.AXUIElementCopyElementAtPosition(
+            self.AX.AXUIElementCreateSystemWide(), *point, None
+        )
+        if not error and hit is not None:
+            pid_error, pid = self.AX.AXUIElementGetPid(hit, None)
+            if not pid_error and pid != self.binding["pid"]:
+                raise ValueError("目标位置被其他应用遮挡，未执行操作。")
+            hit_window = (
+                hit
+                if self.attr(hit, "AXRole") == "AXWindow"
+                else self.attr(hit, "AXWindow")
+            )
+            if not pid_error and hit_window is not None:
+                if hit_window != self.window:
+                    raise ValueError("目标位置属于另一个窗口，未执行操作。")
+                if any(
+                    abs(a - b) > 2 for a, b in zip(self.rect(hit_window), self.bounds)
+                ):
+                    raise ValueError("窗口位置已变化，请重新观察。")
+                return "accessibility"
+        q = self.Quartz
+        handle = self.input_window_at(point)
+        if handle != self.binding["handle"]:
+            raise ValueError("目标位置被遮挡或无法确认接收操作的窗口，请重新观察。")
+        entries = (
+            q.CGWindowListCopyWindowInfo(
+                q.kCGWindowListOptionOnScreenOnly, q.kCGNullWindowID
+            )
+            or []
+        )
+        for entry in entries:
+            if int(entry[q.kCGWindowNumber]) != handle:
+                continue
+            b = entry[q.kCGWindowBounds]
+            rect = [float(b[k]) for k in ("X", "Y", "Width", "Height")]
+            if (
+                int(entry[q.kCGWindowOwnerPID]) == self.binding["pid"]
+                and all(abs(a - b) <= 2 for a, b in zip(rect, self.bounds))
+            ):
+                return "window_hit"
+            raise ValueError("窗口位置或所属进程已变化，请重新观察。")
+        raise ValueError("无法确认目标位置的可见窗口，请重新观察。")
+
+    def input_window_at(self, point):
+        from AppKit import NSApplication, NSScreen, NSWindow
+
+        # A worker has no AppKit application yet; without initialization this
+        # query may return 0 for every point. It does not activate the worker.
+        NSApplication.sharedApplication()
+        screens = NSScreen.screens()
+        if not screens:
+            return 0
+        primary = screens[0].frame()
+        # AX/Quartz use top-left coordinates; AppKit uses bottom-left coordinates
+        # relative to the primary screen, including for points on other displays.
+        position = (point[0], primary.origin.y + primary.size.height - point[1])
+        return int(NSWindow.windowNumberAtPoint_belowWindowWithWindowNumber_(position, 0))
+
+    def point_act(self, point, action):
+        q = self.Quartz
+        self.check_point(point)
+        if action == "click":
+            for kind in (q.kCGEventLeftMouseDown, q.kCGEventLeftMouseUp):
+                q.CGEventPost(
+                    q.kCGHIDEventTap,
+                    q.CGEventCreateMouseEvent(None, kind, point, q.kCGMouseButtonLeft),
+                )
+        else:
+            amount = round(min(self.bounds[3] * 0.65, 500)) * (
+                -1 if action == "scroll_down" else 1
+            )
+            event = q.CGEventCreateScrollWheelEvent(
+                None, q.kCGScrollEventUnitPixel, 1, amount
+            )
+            q.CGEventSetLocation(event, point)
+            q.CGEventPost(q.kCGHIDEventTap, event)
+
+
+def foreground_window():
+    from AppKit import NSWorkspace
+    import ApplicationServices as AX
+    import Quartz as q
+
+    app = NSWorkspace.sharedWorkspace().frontmostApplication()
+    if not app or not app.launchDate():
+        return None
+    pid = app.processIdentifier()
+    reader = object.__new__(MacWindow)
+    reader.AX = AX
+    window = reader.attr(AX.AXUIElementCreateApplication(pid), "AXFocusedWindow")
+    if window is None:
+        return None
+    bounds = reader.rect(window)
+    for entry in (
+        q.CGWindowListCopyWindowInfo(
+            q.kCGWindowListOptionOnScreenOnly, q.kCGNullWindowID
+        )
+        or []
+    ):
+        b = entry[q.kCGWindowBounds]
+        if (
+            int(entry[q.kCGWindowOwnerPID]) == pid
+            and entry.get(q.kCGWindowName) == reader.attr(window, "AXTitle")
+            and all(
+                abs(a - b) <= 2
+                for a, b in zip(bounds, [b[k] for k in ("X", "Y", "Width", "Height")])
+            )
+        ):
+            return {
+                "handle": int(entry[q.kCGWindowNumber]),
+                "pid": pid,
+                "identity": str(app.launchDate().timeIntervalSince1970()),
+                "title": str(reader.attr(window, "AXTitle") or ""),
+            }
+    return None

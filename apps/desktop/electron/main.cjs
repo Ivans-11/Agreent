@@ -197,7 +197,7 @@ function registerHandlers() {
       throw new Error('窗口已关闭、改变或无法捕获，请重新选择');
     return { data: selected.thumbnail.toDataURL(), name: selected.name };
   });
-  handle('windows:bind', async (id, allowScroll, allowInteract, allowCapture) => {
+  handle('windows:bind', async (id, allowScroll, allowInteract, allowCapture, allowFollow) => {
     if (!windowChoices.has(id)) throw new Error('请重新选择窗口');
     // The native adapter validates the selected ID, title, process and geometry during binding.
     return engine.request('add_window', {
@@ -206,6 +206,7 @@ function registerHandlers() {
       allow_scroll: allowScroll === true,
       allow_interact: allowInteract === true,
       allow_capture: allowCapture === true,
+      allow_follow: allowFollow === true && allowInteract === true,
     });
   });
   handle('report:export', async (content) => {
