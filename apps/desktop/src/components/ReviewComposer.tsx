@@ -15,6 +15,8 @@ interface Props {
   canCancel: boolean;
   result: Result | null;
   hasHistory: boolean;
+  recoverable: boolean;
+  onRestart: () => void;
   onReview: () => void;
   onCancel: () => void;
 }
@@ -32,6 +34,8 @@ export default function ReviewComposer(props: Props) {
     canCancel,
     result,
     hasHistory,
+    recoverable,
+    onRestart,
     onReview,
     onCancel,
   } = props;
@@ -42,6 +46,15 @@ export default function ReviewComposer(props: Props) {
   const showOptions = !consent || optionsOpen;
   return (
     <section className="review-composer" aria-label="审查输入">
+      {recoverable && !busy && (
+        <p className="recovery-note">
+          进度和正文已保留，可继续处理；也可以
+          <button disabled={!consent} onClick={onRestart}>
+            重新审查
+          </button>
+          。
+        </p>
+      )}
       <div className="composer-editor">
         <label htmlFor="question">
           你的用途或关注点 <span>（可选）</span>
@@ -95,7 +108,7 @@ export default function ReviewComposer(props: Props) {
               onClick={onReview}
               title="⌘ / Ctrl + Enter"
             >
-              {hasHistory ? '继续审查' : '开始审查'}
+              {recoverable ? '恢复任务' : hasHistory ? '继续审查' : '开始审查'}
               <Icon name="arrow" size={15} />
             </button>
           )}

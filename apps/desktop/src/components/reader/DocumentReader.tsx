@@ -4,12 +4,15 @@ import DocumentContent from './DocumentContent';
 import SourcePreview from './SourcePreview';
 import SourceList, { sourceLabel, sourceDetail } from './SourceList';
 import './DocumentReader.css';
+import Icon from '../Icon';
+import type { DocumentTarget } from './citationTarget';
 
 export default function DocumentReader({
   documents,
   sources,
   source,
   highlight,
+  target,
   showOriginal,
   onOriginal,
   onBody,
@@ -18,6 +21,7 @@ export default function DocumentReader({
   sources: Source[];
   source: Source | undefined;
   highlight: Citation | null;
+  target: DocumentTarget | null;
   showOriginal: boolean;
   onOriginal: (citation: Citation) => void;
   onBody: () => void;
@@ -30,6 +34,12 @@ export default function DocumentReader({
   const body = useRef<HTMLDivElement>(null);
   const positions = useRef(new Map<string, number>());
   const current = documents.find((d) => d.id === selected) || documents[0];
+  useEffect(() => {
+    if (target) {
+      setSelected(target.documentId);
+      setCatalog(false);
+    }
+  }, [target]);
   const related = new Set(
     current?.parts.flatMap((p) => p.pieces.map((piece) => piece.citation.source_id)) || [],
   );
@@ -52,6 +62,10 @@ export default function DocumentReader({
     if (!showOriginal && body.current && current)
       body.current.scrollTop = positions.current.get(current.id) || 0;
   }, [current?.id, showOriginal]);
+  useLayoutEffect(() => {
+    if (!showOriginal && current?.id === target?.documentId)
+      body.current?.querySelector('[data-citation-target]')?.scrollIntoView({ block: 'center' });
+  }, [target, current?.id]);
   function showSource(citation: Citation) {
     setReturnToBody(true);
     onOriginal(citation);
@@ -79,7 +93,7 @@ export default function DocumentReader({
       <div className="reader-navigation">
         {showOriginal && returnToBody && current && (
           <button className="reader-back" onClick={back}>
-            ← 返回正文阅读位置
+            <Icon name="arrow" size={14} /> 返回正文阅读位置
           </button>
         )}
         <button
@@ -102,7 +116,10 @@ export default function DocumentReader({
                 : current?.version || `${documents.length} 份正文`}
             </small>
           </span>
-          <span>{catalog ? '收起 ∧' : '切换 ∨'}</span>
+          <span className="reader-selector-action">
+            {catalog ? '收起' : '切换'}
+            <Icon name="chevron" size={14} />
+          </span>
         </button>
         {catalog && (
           <div className="reader-catalog">
@@ -201,7 +218,12 @@ export default function DocumentReader({
           }
         >
           {current ? (
-            <DocumentContent current={current} sources={sources} onOriginal={showSource} />
+            <DocumentContent
+              current={current}
+              sources={sources}
+              target={target}
+              onOriginal={showSource}
+            />
           ) : (
             <p className="original-empty">
               读取材料后，Agent 会在这里整理正文。可先切换到原始材料查看。

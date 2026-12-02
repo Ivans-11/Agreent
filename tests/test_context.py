@@ -235,6 +235,8 @@ async def test_agent_continues_after_compaction_and_can_reread_original(rejected
                 return call(
                     "read_document", {"document_id": "terms", "start": 0, "count": 1}
                 ), {"total_tokens": 100}
+            if stage == 5:
+                raise ProviderError("temporary failure after compaction")
             return call(
                 "submit_review",
                 {
@@ -266,7 +268,13 @@ async def test_agent_continues_after_compaction_and_can_reread_original(rejected
     service = Service()
     agent = Agent({source.id: source}, service, emit)
     agent.windows.observations["old"] = {"id": "stale"}
-    result = await agent.run("退款例外是什么", [])
+    with pytest.raises(ProviderError, match="temporary failure"):
+        await agent.run("退款例外是什么", [])
+    summary = agent.context.summary
+    assert summary and agent.documents
+    agent.resume(service, emit, False, "继续")
+    result = await agent.run("继续", [])
+    assert agent.context.summary == summary
     assert result["status"] == "completed" and service.summaries >= 1
     assert result["tokens"] == 500 + 150 * service.summaries
     assert (

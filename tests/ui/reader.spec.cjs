@@ -37,9 +37,10 @@ async function setup(page) {
       terms.parts.push(
         paragraph(
           sources[i % 2],
-          '已购买的会员期限继续有效。取消续费不会立即终止已经支付的会员权益。请核对实际购买渠道与服务期限。'.repeat(
-            3,
-          ),
+          sources[i % 2].blocks[0].text +
+            '已购买的会员期限继续有效。取消续费不会立即终止已经支付的会员权益。请核对实际购买渠道与服务期限。'.repeat(
+              3,
+            ),
         ),
       );
     }
@@ -72,7 +73,24 @@ async function setup(page) {
             .forEach((source) => event({ request_id: id, event: 'source', data: source }));
           return {
             status: 'completed',
-            review: { summary: '已经整理会员协议与隐私政策。', findings: [], uncertainties: [] },
+            review: {
+              summary: '已经整理会员协议与隐私政策。',
+              findings: [
+                {
+                  title: '会员期限',
+                  category: '收费',
+                  level: '一般说明',
+                  explanation: '人工界面测试内容。',
+                  conditions: '',
+                  suggestion: '',
+                  citations: [
+                    { source_id: 's0', block_id: 'b1', quote: sources[0].blocks[0].text },
+                    { source_id: 's2', block_id: 'image', quote: '' },
+                  ],
+                },
+              ],
+              uncertainties: [],
+            },
             documents: [terms, privacy],
             coverage: [],
             tokens: 100,
@@ -115,7 +133,7 @@ test('choose documents, jump chapters, inspect source and restore reading positi
   await part.locator('.document-provenance button').click();
   await expect(reader.locator('mark')).toContainText('第 1 份材料');
   await expect(reader.locator('.original-meta details')).not.toHaveAttribute('open', '');
-  await reader.getByRole('button', { name: '← 返回正文阅读位置' }).click();
+  await reader.getByRole('button', { name: '返回正文阅读位置' }).click();
   await expect.poll(() => scroll.evaluate((e) => e.scrollTop)).toBeCloseTo(position, 0);
   await reader.getByRole('button', { name: '选择整理正文' }).click();
   await reader.locator('.document-catalog button', { hasText: '隐私政策' }).click();
@@ -161,4 +179,17 @@ test('source search distinguishes snapshots, filters related materials and switc
   await reader.scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(500);
   await expect(reader.getByRole('button', { name: '选择原始材料' })).toBeVisible();
+});
+
+test('ambiguous body matches and image citations open raw evidence', async ({ page }) => {
+  const reader = await setup(page);
+  await page.getByRole('button', { name: '原文依据 1 ↗' }).click();
+  await expect(reader.getByRole('button', { name: '原始材料', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(reader.locator('mark')).toContainText('第 1 份材料');
+  await page.getByRole('button', { name: '原文依据 2 ↗' }).click();
+  await expect(reader.locator('.source-image')).toBeVisible();
+  await expect(reader.locator('mark')).toHaveCount(0);
 });

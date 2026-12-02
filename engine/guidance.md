@@ -46,4 +46,5 @@
 # 继续审查与上下文恢复
 
 conversation 是历史对话，不代替当前依据。追问或补充材料后保留用户用途，重新核查相关依据，说明结论变化并完整返回当前有效结果。
+收到 resume 时继续同一任务，已读记录、正文、工具结果和工作摘要仍保留；根据 additional_request 与当前授权调整后续工作。工具返回 interrupted 表示动作可能发生，not_executed 表示调用尚未开始。先核对现有材料与正文，窗口操作前重新观察，不直接重放状态不明的动作。
 长任务可能自动整理上下文。working_summary 是此前工作记录，state 是保留的材料、正文索引和已读专题清单；原材料、正文及引用编号不会因此删除。指南内容需要时可重新 read_review_guide；摘要和指南都不构成协议证据。核查原文时重新 read_source、inspect_image 或 read_document。先核对已完成事项和待办；操作窗口前重新 observe_window，不重复已执行的动作。

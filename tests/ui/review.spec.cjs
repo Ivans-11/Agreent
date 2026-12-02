@@ -12,6 +12,7 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     '系统将在到期前24小时尝试扣款，请至少提前24小时关闭自动续费。',
     '除法律另有规定或服务方原因外，已经生效的会员费用不予退还。',
   ];
+  let failedOnce = false;
   const provider = createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
@@ -23,6 +24,22 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
       m.tool_calls?.some((c) => c.function.name === 'organize_document'),
     );
     const name = !read ? 'read_source' : !organized ? 'organize_document' : 'submit_review';
+    if (organized && !failedOnce) {
+      failedOnce = true;
+      res.writeHead(500);
+      res.end('scripted failure');
+      return;
+    }
+    if (
+      organized &&
+      payload.messages.some((m) => m.role === 'user' && m.content.includes('"resume"'))
+    ) {
+      expect(
+        payload.messages.filter((m) =>
+          m.tool_calls?.some((c) => c.function.name === 'read_source'),
+        ),
+      ).toHaveLength(1);
+    }
     const args =
       read && !organized
         ? {
@@ -153,6 +170,9 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await page.getByLabel('同意将本次材料与问题发送给上述模型服务').check();
     await page.getByLabel('你的用途或关注点').fill('取消续费之后还能使用吗？');
     await page.getByRole('button', { name: '开始审查', exact: true }).click();
+    await expect(page.getByRole('button', { name: '恢复任务', exact: true })).toBeVisible();
+    await expect(page.locator('.recovery-note')).toContainText('进度和正文已保留');
+    await page.getByRole('button', { name: '恢复任务', exact: true }).click();
     await expect(page.getByRole('button', { name: '查看全部', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '继续审查', exact: true })).toBeInViewport();
     await expect(page.getByRole('button', { name: '发送与读取设置', exact: true })).toHaveAttribute(
@@ -181,6 +201,16 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await expect(page.getByRole('button', { name: '继续审查', exact: true })).toBeInViewport();
     await page.getByRole('button', { name: '原文依据 1 ↗' }).first().click();
     await expect(page.locator('mark')).toHaveText(clauses[0]);
+    await expect(page.getByRole('button', { name: '整理正文', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByRole('button', { name: '查看原始材料', exact: true }).click();
+    await expect(page.locator('mark')).toHaveText(clauses[0]);
+    await expect(page.getByRole('button', { name: '原始材料', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await page.getByRole('button', { name: '整理正文', exact: true }).click();
     await page.locator('.document-provenance summary').click();
     await page.locator('.document-provenance button').click();

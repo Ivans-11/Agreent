@@ -11,6 +11,7 @@ import SettingsPanel from './components/SettingsPanel';
 import Capture from './components/CaptureWindow';
 import ReviewResults from './components/ReviewResults';
 import DocumentReader from './components/reader/DocumentReader';
+import { locateCitation, type DocumentTarget } from './components/reader/citationTarget';
 import { reportMarkdown } from './report';
 import MaterialPanel from './components/MaterialPanel';
 import ReviewPreview from './components/ReviewPreview';
@@ -43,12 +44,14 @@ export default function App() {
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const [highlight, setHighlight] = useState<Citation | null>(null);
+  const [documentTarget, setDocumentTarget] = useState<DocumentTarget | null>(null);
   const [conversation, setConversation] = useState<string[]>([]);
   const [tokens, setTokens] = useState(0);
   const [shellAction, setShellAction] = useState<ShellAction | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [inputVisible, setInputVisible] = useState(false);
   const task = useRef<string | null>(null);
+  const [recoverable, setRecoverable] = useState(false);
   const currentSource = sources.find((s) => s.id === selected);
   const refreshSettings = () =>
     api
@@ -63,6 +66,7 @@ export default function App() {
     refreshSettings();
     const off = api?.onEvent((event) => {
       if (event.event === 'engine_closed') {
+        setRecoverable(false);
         setError('本地处理服务已退出。请重新打开应用；当前会话不会自动保存。');
         return;
       }
@@ -71,6 +75,11 @@ export default function App() {
       if (event.event === 'usage') setTokens(event.data.tokens);
       if (event.event === 'source') setSources((old) => upsert(old, event.data));
       if (event.event === 'document') setDocuments((old) => upsert(old, event.data));
+      if (event.event === 'review_paused') {
+        setRecoverable(true);
+        setDocuments(event.data.documents);
+        setTokens(event.data.tokens);
+      }
     });
     const offAction = api?.shell?.onAction((action) => {
       if (action === 'settings') setSettingsOpen(true);
@@ -102,6 +111,8 @@ export default function App() {
   }, [captureOpen, settingsOpen]);
 
   function addSource(source: Source) {
+    setDocumentTarget(null);
+    setRecoverable(false);
     setSources((old) => upsert(old, source));
     setSelected(source.id);
     setResult(null);
@@ -162,6 +173,8 @@ export default function App() {
   async function removeSource(id: string) {
     await perform(async () => {
       await request('remove_source', { source_id: id });
+      setDocumentTarget(null);
+      setRecoverable(false);
       setSources((old) => old.filter((s) => s.id !== id));
       setResult(null);
       setDocuments([]);
@@ -169,13 +182,21 @@ export default function App() {
       if (selected === id) setSelected('');
     }, '移除材料');
   }
-  async function review(options?: { question: string; consent: boolean; related: boolean }) {
+  async function review(
+    options?: { question: string; consent: boolean; related: boolean },
+    restart = false,
+  ) {
+    setDocumentTarget(null);
     setInputVisible(false);
     const id = crypto.randomUUID();
     task.current = id;
-    setTokens(0);
+    const resume = recoverable && !options && !restart;
+    if (!resume) {
+      setRecoverable(false);
+      setTokens(0);
+      setDocuments([]);
+    }
     setResult(null);
-    setDocuments([]);
     setShowOriginal(false);
     const submitted = (options?.question ?? question).trim();
     setQuestion(submitted);
@@ -186,10 +207,12 @@ export default function App() {
           question: submitted,
           consent: options?.consent ?? consent,
           allow_related: options?.related ?? related,
+          resume,
         },
         id,
       );
       setResult(value);
+      setRecoverable(false);
       setDocuments(value.documents || []);
       setConversation((old) => [...old, submitted || '审查已提交的协议']);
       setQuestion('');
@@ -197,7 +220,12 @@ export default function App() {
     task.current = null;
   }
   function showCitation(c: Citation) {
-    setShowOriginal(true);
+    const target = locateCitation(documents, c);
+    setDocumentTarget(target);
+    openCitation(c, !target);
+  }
+  function openCitation(c: Citation, original = true) {
+    setShowOriginal(original);
     setSelected(c.source_id);
     setHighlight(c);
     setInputVisible(false);
@@ -237,6 +265,8 @@ export default function App() {
         onClear={() =>
           perform(async () => {
             await request('clear');
+            setDocumentTarget(null);
+            setRecoverable(false);
             setSources([]);
             setDocuments([]);
             setShowOriginal(false);
@@ -369,6 +399,8 @@ export default function App() {
                 canCancel={!!task.current}
                 result={result}
                 hasHistory={!!conversation.length}
+                recoverable={recoverable}
+                onRestart={() => review(undefined, true)}
                 onReview={() => review()}
                 onCancel={() =>
                   request('cancel', { request_id: task.current }).catch((e) =>
@@ -383,8 +415,9 @@ export default function App() {
             sources={sources}
             source={currentSource || sources[0]}
             highlight={highlight}
+            target={documentTarget}
             showOriginal={showOriginal}
-            onOriginal={showCitation}
+            onOriginal={openCitation}
             onBody={() => setShowOriginal(false)}
           />
         </main>

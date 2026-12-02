@@ -23,6 +23,7 @@ class Server:
         self.mutations = asyncio.Lock()
         self.review_id = None
         self.sequence = 0
+        self.pending_review = None
 
     async def send(self, value):
         sys.stdout.write(json.dumps(value, ensure_ascii=False) + "\n")
@@ -77,22 +78,52 @@ class Server:
                     raise ValueError("问题不能超过 6000 字。")
                 config = ModelConfig.model_validate(params.get("config", {}))
                 provider = Provider(config)
+                emit = lambda event, data: self.event(request_id, event, data)
+                if params.get("resume") is True:
+                    if not self.pending_review:
+                        raise ValueError("没有可恢复的任务，请重新审查。")
+                    agent, original_question = self.pending_review
+                    agent.resume(
+                        provider,
+                        emit,
+                        params.get("allow_related") is True,
+                        question if question != original_question else "",
+                    )
+                    history_question = original_question + (
+                        "\n补充：" + question
+                        if question and question != original_question
+                        else ""
+                    )
+                else:
+                    agent = Agent(
+                        self.sources,
+                        provider,
+                        emit,
+                        allow_related=params.get("allow_related") is True,
+                    )
+                    original_question = history_question = question
+                self.pending_review = None
                 self.review_id = request_id
-                agent = Agent(
-                    self.sources,
-                    provider,
-                    lambda event, data: self.event(request_id, event, data),
-                    allow_related=params.get("allow_related") is True,
-                )
                 try:
                     result = await agent.run(question, self.history)
                     self.history.append(
                         {
-                            "user": question,
+                            "user": history_question,
                             "result": result.get("review") or result.get("question"),
                         }
                     )
                     self.history = self.history[-6:]
+                except BaseException:
+                    if agent.messages:
+                        self.pending_review = (agent, original_question)
+                        await emit(
+                            "review_paused",
+                            {
+                                "documents": list(agent.documents.values()),
+                                "tokens": agent.tokens,
+                            },
+                        )
+                    raise
                 finally:
                     self.review_id = None
             elif method in {
@@ -164,10 +195,12 @@ class Server:
         if method == "clear":
             self.sources.clear()
             self.history.clear()
+            self.pending_review = None
             return {"cleared": True}
         if method == "remove_source":
             self.sources.pop(params["source_id"], None)
             self.history.clear()
+            self.pending_review = None
             return {"removed": True}
         if method == "add_pdf_pages":
             if (
@@ -184,6 +217,7 @@ class Server:
                 ensure_capacity(pending, source)
                 pending[source.id] = source
             self.sources.update(pending)
+            self.pending_review = None
             return data["sources"]
         if method == "add_text":
             source = text_source(
@@ -222,6 +256,7 @@ class Server:
             )
         ensure_capacity(self.sources, source)
         self.sources[source.id] = source
+        self.pending_review = None
         return source.model_dump()
 
     async def serve(self):
