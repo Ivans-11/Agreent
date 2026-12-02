@@ -25,6 +25,7 @@ def window_source(result):
         )
     )
     source.completeness = "partial"
+    source.origin = result.get("page_url", "")
     if result.get("image"):
         source.image = result["image"]
         source.sha256 = sha256((source.sha256 + source.image).encode()).hexdigest()
@@ -32,8 +33,12 @@ def window_source(result):
     source.warnings = [
         "来自所选窗口的辅助功能文字，可能包含屏幕外正文和界面标签；完整性尚未核实，不表示已确认缺页；未读取密码控件。"
     ]
-    if result.get("limited"):
-        source.warnings.append("窗口控件数量达到读取上限，请补充协议文件。")
+    if result.get("text_limited", result.get("limited")):
+        source.warnings.append(
+            "辅助功能文字遍历或长度达到上限，可能缺少正文；按具体缺口补读。"
+        )
+    elif result.get("limited"):
+        source.warnings.append("可操作控件列表达到上限；这不表示已取得的正文被截断。")
     if not text.strip():
         source.warnings.append("未读取到可访问文字，请使用截图。")
     if result.get("image_error"):

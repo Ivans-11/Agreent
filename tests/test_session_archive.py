@@ -1,18 +1,17 @@
 """Archive roundtrips use real IPC state and scripted models, no external service."""
 
-from copy import deepcopy
 import json
 import zipfile
+from copy import deepcopy
 
 import pytest
+from helpers import ScriptedProvider, call, organize_call, review_for
 
 from engine.models import text_source
 from engine.provider import ModelConfig, ProviderError
 from engine.server import Server
 from engine.session_archive import load_archive, save_archive
-from engine.session_state import snapshot, restore
-from test_engine import call, organize_call, review_for
-from test_recovery import Model
+from engine.session_state import restore, snapshot
 
 
 def server():
@@ -49,8 +48,7 @@ async def test_archive_restores_agent_sources_results_and_continuation(
     config = ModelConfig(
         base_url="https://example.com/v1", model="test", api_key="not-an-exported-key"
     )
-    provider = Model(
-        config,
+    provider = ScriptedProvider(
         [
             call("read_source", {"source_id": source.id, "start": 0, "count": 12}),
             organize_call(source),
@@ -58,6 +56,7 @@ async def test_archive_restores_agent_sources_results_and_continuation(
             if finished
             else ProviderError("timeout"),
         ],
+        config=config,
     )
     monkeypatch.setattr("engine.server.Provider", lambda _: provider)
     await invoke(
@@ -100,7 +99,9 @@ async def test_archive_restores_agent_sources_results_and_continuation(
     assert agent.context.summary == "已读取条款，保留例外。"
     assert agent.compacted_segments == original.last_agent.compacted_segments
     assert agent.read == original.last_agent.read and not agent.windows.observations
-    resumed = Model(config, [call("submit_review", review_for(restored))])
+    resumed = ScriptedProvider(
+        [call("submit_review", review_for(restored))], config=config
+    )
     monkeypatch.setattr("engine.server.Provider", lambda _: resumed)
     await invoke(
         imported,
@@ -130,13 +131,13 @@ async def test_adding_materials_after_restore_continues_same_agent(
         "waiting": call("ask_user", {"question": "请补充退款协议。"}),
         "failed": ProviderError("timeout"),
     }
-    model = Model(
-        config,
+    model = ScriptedProvider(
         [
             call("read_source", {"source_id": source.id, "start": 0, "count": 12}),
             organize_call(source),
             endings[status],
         ],
+        config=config,
     )
     monkeypatch.setattr("engine.server.Provider", lambda _: model)
     params = {
@@ -195,13 +196,13 @@ async def test_adding_materials_after_restore_continues_same_agent(
     )
     report = review_for(source)
     report["findings"] += review_for(window)["findings"]
-    continuation = Model(
-        config,
+    continuation = ScriptedProvider(
         [
             call("read_source", {"source_id": window.id, "start": 0, "count": 12}),
             plan,
             call("submit_review", report),
         ],
+        config=config,
     )
     monkeypatch.setattr("engine.server.Provider", lambda _: continuation)
     # No resume flag: ordinary follow-ups and the window quick-start must continue too.
@@ -219,7 +220,9 @@ async def test_adding_materials_after_restore_continues_same_agent(
     await invoke(current, "remove_source", source_id=source.id)
     assert "error" in sent[-1] and source.id in current.sources
 
-    fresh = Model(config, [call("ask_user", {"question": "重新核查的关注点？"})])
+    fresh = ScriptedProvider(
+        [call("ask_user", {"question": "重新核查的关注点？"})], config=config
+    )
     monkeypatch.setattr("engine.server.Provider", lambda _: fresh)
     await invoke(current, "review", **params, restart=True)
     assert current.last_agent is not agent and not current.last_agent.documents

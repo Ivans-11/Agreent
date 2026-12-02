@@ -1,43 +1,19 @@
 import asyncio
-from io import BytesIO
 import json
 import socket
 import sys
-from types import SimpleNamespace
+from io import BytesIO
 
 import pytest
 from docx import Document
+from helpers import ScriptedProvider, call, organize_call, review_for
 from PIL import Image
 from pypdf import PdfWriter
 
 from engine.agent import Agent
-from engine.provider import ModelConfig
 from engine.models import Review, text_source, validate_citations
+from engine.provider import ModelConfig
 from engine.sources import PublicResolver, image_source, parse_file, public_url
-
-
-def review_for(source, quote=None):
-    return {
-        "summary": "取消自动续费不等于退款。",
-        "findings": [
-            {
-                "category": "收费与退款",
-                "level": "一般说明",
-                "title": "取消后仍可使用剩余期限",
-                "explanation": "取消续费后，不会再次扣费，已经购买的服务继续有效。",
-                "conditions": "已支付的会员期尚未结束。",
-                "suggestion": "如需退款，应另外核对退款条件。",
-                "citations": [
-                    {
-                        "source_id": source.id,
-                        "block_id": "b1",
-                        "quote": quote or source.blocks[0].text,
-                    }
-                ],
-            }
-        ],
-        "uncertainties": ["尚未提供支付渠道的退款规则。"],
-    }
 
 
 def test_citations_reject_fabrication_wrong_source_and_unread():
@@ -133,43 +109,6 @@ async def test_dns_result_is_checked_before_connecting(monkeypatch):
     monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", resolve)
     with pytest.raises(ValueError, match="局域网"):
         await PublicResolver().resolve("public-name.example", 443)
-
-
-def call(name, args):
-    return {
-        "role": "assistant",
-        "tool_calls": [
-            {
-                "id": "call-1",
-                "type": "function",
-                "function": {"name": name, "arguments": json.dumps(args)},
-            }
-        ],
-    }
-
-
-class ScriptedProvider:
-    """Protocol test double. Does not evaluate real model judgment."""
-
-    def __init__(self, replies):
-        self.replies = iter(replies)
-        self.config = SimpleNamespace(token_budget=60000)
-        self.messages = []
-
-    async def complete(self, messages, tools):
-        self.messages = json.loads(json.dumps(messages))
-        return next(self.replies), {"total_tokens": 100}
-
-
-def organize_call(source):
-    return call(
-        "organize_document",
-        {
-            "document_id": "terms",
-            "title": source.title,
-            "passages": [{"source_id": source.id, "start_block": "b1"}],
-        },
-    )
 
 
 async def test_agent_retries_invalid_citation_and_returns_real_coverage():
@@ -346,53 +285,6 @@ async def test_agent_rejects_unoffered_tool_before_execution():
     assert "该工具当前不可用" in str(provider.messages)
 
 
-async def test_agent_uses_specialist_guide_as_advice_not_evidence():
-    source = text_source("已付费会员在期限内可以使用。", "会员协议")
-    provider = ScriptedProvider(
-        [
-            call("read_review_guide", {"guide_id": "subscription_billing"}),
-            call("read_source", {"source_id": source.id, "start": 0, "count": 1}),
-            organize_call(source),
-            call("submit_review", review_for(source)),
-        ]
-    )
-
-    async def emit(*args):
-        pass
-
-    agent = Agent({source.id: source}, provider, emit)
-    complete = provider.complete
-
-    async def check_guide_is_not_evidence(messages, tools):
-        if messages[-1].get("role") == "tool":
-            data = json.loads(messages[-1]["content"])
-            if data.get("guide_id") == "subscription_billing":
-                assert not agent.read
-                assert not agent.documents
-                assert list(agent.sources) == [source.id]
-                fabricated = review_for(source)
-                fabricated["findings"][0]["citations"][0]["source_id"] = data[
-                    "guide_id"
-                ]
-                assert validate_citations(
-                    Review.model_validate(fabricated), agent.sources, agent.read
-                )
-        return await complete(messages, tools)
-
-    provider.complete = check_guide_is_not_evidence
-    result = await agent.run("我取消续费后还能用吗？", [])
-    assert result["status"] == "completed"
-    assert agent.guides_read == {"subscription_billing"}
-    assert agent.state_index()["analysis_guides_read"] == ["subscription_billing"]
-    first_request = json.loads(provider.messages[1]["content"])
-    assert any(
-        item["guide_id"] == "subscription_billing"
-        for item in first_request["analysis_guide_catalog"]
-    )
-    assert "内部分析清单，不是用户协议或外部证据" in str(provider.messages)
-    assert result["coverage"][0]["read"] == 1
-
-
 @pytest.mark.parametrize(
     "address",
     [
@@ -551,51 +443,6 @@ def test_pdf_selected_pages_are_images_with_scope(tmp_path):
     assert "第 2/3 页" in sources[0]["warnings"][-1]
     with pytest.raises(ValueError, match="超出范围"):
         render_pages(str(path), [4])
-
-
-async def test_window_scroll_requires_explicit_permission():
-    source = text_source("协议正文", "测试窗口", "window")
-    source.window_target = {
-        "handle": 123,
-        "pid": 456,
-        "title": "测试窗口",
-        "allow_scroll": False,
-    }
-
-    async def emit(*args):
-        pass
-
-    agent = Agent({source.id: source}, None, emit)
-    with pytest.raises(ValueError, match="未允许"):
-        await agent.execute("scroll_window", {"source_id": source.id})
-
-
-async def test_window_changed_content_becomes_new_immutable_source(monkeypatch):
-    from engine import window_tools
-
-    source = text_source("第一屏协议", "测试窗口", "window")
-    source.window_target = {
-        "handle": 123,
-        "pid": 456,
-        "title": "测试窗口",
-        "allow_scroll": True,
-    }
-
-    async def operate(*args, **kwargs):
-        return {"binding": source.window_target, "text": "第二屏协议", "limited": False}
-
-    monkeypatch.setattr(window_tools, "window_operation", operate)
-
-    async def emit(*args):
-        pass
-
-    sources = {source.id: source}
-    agent = Agent(sources, None, emit)
-    result, _ = await agent.execute("read_window", {"source_id": source.id})
-    assert len(sources) == 2 and result["source"]["id"] != source.id
-    assert sources[source.id].blocks[0].text == "第一屏协议"
-    result, _ = await agent.execute("read_window", {"source_id": source.id})
-    assert result["unchanged"] and len(sources) == 2
 
 
 async def test_model_without_tools_fails_instead_of_looping():

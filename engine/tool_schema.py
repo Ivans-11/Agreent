@@ -81,6 +81,12 @@ TOOLS = [
         ["url"],
     ),
     tool(
+        "read_window_page",
+        "将已授权浏览器窗口转为网页读取：source_id 使用 origin 非空的窗口材料。重新核对当前页面地址后获取正文与链接，不继承登录状态；失败时保留窗口路径。已有文字足够时无需再获取。不能传入或猜测 URL。",
+        {"source_id": {"type": "string"}},
+        ["source_id"],
+    ),
+    tool(
         "observe_window",
         "刷新绑定窗口，返回 source、observation_id、控件和协议窗口候选，文字须 read_source。screenshot=true 返回图像及 screenshot_size，要求 allow_capture 和视觉模型；控件不足时可再用 visual_window。点击后首次候选为空可能仍在加载，用原 source_id 再次观察，勿重复点击；原窗口不可读时也可能只返回候选。",
         {"source_id": {"type": "string"}, "screenshot": {"type": "boolean"}},
@@ -145,6 +151,7 @@ TOOL_ORDER = [
     "read_review_guide",
     "inspect_image",
     "fetch_related_document",
+    "read_window_page",
     "observe_window",
     "interact_window",
     "visual_window",
@@ -176,6 +183,8 @@ def available_tools(sources, documents, allow_related):
         enabled.add("fetch_related_document")
     if windows:
         enabled.add("observe_window")
+    if any(s.window_target and s.origin for s in sources):
+        enabled.add("read_window_page")
     if any(w.get("allow_scroll") or w.get("allow_interact") for w in windows):
         enabled.add("interact_window")
     if any(

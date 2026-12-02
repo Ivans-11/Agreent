@@ -86,7 +86,10 @@ def observation(adapter):
         "text": text[:600000],
         "controls": controls,
         "limited": limited or len(text) > 600000 or len(controls) >= MAX_CONTROLS,
+        "text_limited": limited or len(text) > 600000,
     }
+    if hasattr(adapter, "page_url"):
+        state["page_url"] = adapter.page_url()
     state["fingerprint"] = digest(state)
     return state, native
 

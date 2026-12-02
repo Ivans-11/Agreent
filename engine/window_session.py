@@ -8,6 +8,7 @@ from .window_policy import check_action
 from . import window_tools
 from .workers import run_worker
 from .window_visual import image_size
+from .window_reading import text_evidence, read_window_page
 
 WINDOW_TOOLS = {
     "read_window",
@@ -16,6 +17,7 @@ WINDOW_TOOLS = {
     "interact_window",
     "visual_window",
     "follow_window",
+    "read_window_page",
 }
 
 
@@ -73,6 +75,8 @@ class WindowSession:
         source = self.sources[args["source_id"]]
         if not source.window_target:
             raise ValueError("只能操作用户已经选择并绑定的窗口。")
+        if name == "read_window_page":
+            return await read_window_page(source, self.sources, self.emit)
         target = source.window_target
         key = (target["pid"], target["handle"])
         previous = self.observations.get(key)
@@ -177,12 +181,14 @@ class WindowSession:
             }, None
         snapshot = window_tools.window_source(result)
         snapshot.window_target = {**target, **result["binding"]}
+        previous_source = self.sources.get(previous["source_id"]) if previous else None
         existing = next(
             (
                 s
                 for s in self.sources.values()
                 if s.kind == "window"
                 and s.sha256 == snapshot.sha256
+                and s.origin == snapshot.origin
                 and s.window_target == snapshot.window_target
             ),
             None,
@@ -193,6 +199,7 @@ class WindowSession:
             ensure_capacity(self.sources, snapshot)
             self.sources[snapshot.id] = snapshot
             await self.emit("source", snapshot.model_dump())
+        reading = text_evidence(snapshot, self.sources, self.read, previous_source)
         if name == "follow_window":
             self.navigation.pop(origin_key, None)
         observation_id = uuid4().hex
@@ -217,11 +224,19 @@ class WindowSession:
         value = {
             "source": snapshot.overview(),
             "unchanged": bool(previous and previous["source_id"] == snapshot.id),
+            "text": reading,
+            "image_changed": (
+                snapshot.image != previous_source.image
+                if screenshot and previous_source
+                else None
+            ),
+            "text_truncated": bool(result.get("text_limited", result.get("limited"))),
+            "page_url": snapshot.origin,
             "observation_id": observation_id,
             "controls": controls,
             "window_bounds": result.get("bounds"),
             "window_candidates": candidates,
-            "note": "优先按控件编号操作；截图操作使用 screenshot_size 对应的图像像素坐标，不使用控件的屏幕坐标。新正文须 read_source 后引用。点击后若打开其他协议窗口，可用候选编号 follow_window；尚未出现时可再次观察，不重复点击。",
+            "note": "先利用 text 指向的已有正文；page_url 非空可用 read_window_page 取得网页及链接。文字足够时无需继续截图或翻页。需操作时优先控件；截图坐标见 screenshot_size。协议新窗口用候选 follow_window；尚未出现时再次观察，不重复点击。",
         }
         if result.get("image_error"):
             value["image_error"] = result["image_error"]

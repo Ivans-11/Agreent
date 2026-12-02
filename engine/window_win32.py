@@ -59,6 +59,11 @@ class WindowsWindow:
         r = node.rectangle()
         return [r.left, r.top, r.width(), r.height()]
 
+    def page_url(self):
+        from .browser_page import windows_page_url
+
+        return windows_page_url(self)
+
     def text(self):
         lines = []
         for node in self.nodes:

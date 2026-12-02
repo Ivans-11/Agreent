@@ -4,26 +4,12 @@ import asyncio
 import json
 
 import pytest
+from helpers import ScriptedProvider, call, organize_call, review_for
 
 from engine.agent import Agent
 from engine.models import text_source
 from engine.provider import ModelConfig, ProviderError
 from engine.server import Server
-from test_engine import call, organize_call, review_for
-
-
-class Model:
-    def __init__(self, config, replies):
-        self.config = config
-        self.replies = iter(replies)
-        self.requests = []
-
-    async def complete(self, messages, tools):
-        self.requests.append(json.loads(json.dumps(messages)))
-        reply = next(self.replies)
-        if isinstance(reply, BaseException):
-            raise reply
-        return reply, {"total_tokens": 100}
 
 
 async def test_resume_retains_work_and_uses_new_request_id(monkeypatch):
@@ -37,15 +23,17 @@ async def test_resume_retains_work_and_uses_new_request_id(monkeypatch):
     source = text_source("取消续费后，已购期限继续有效。", "会员协议")
     server.sources[source.id] = source
     config = ModelConfig(base_url="https://example.com/v1", model="test")
-    failed = Model(
-        config,
+    failed = ScriptedProvider(
         [
             call("read_source", {"source_id": source.id, "start": 0, "count": 12}),
             organize_call(source),
             ProviderError("模型请求超时"),
         ],
+        config=config,
     )
-    resumed = Model(config, [call("submit_review", review_for(source))])
+    resumed = ScriptedProvider(
+        [call("submit_review", review_for(source))], config=config
+    )
     providers = iter([failed, resumed])
     monkeypatch.setattr("engine.server.Provider", lambda _: next(providers))
     params = {"config": config.model_dump(), "consent": True, "question": "取消续费"}
@@ -78,7 +66,7 @@ async def test_cancelled_tool_group_is_closed_without_replaying_actions():
     config = ModelConfig(base_url="https://example.com/v1", model="test")
     group = call("read_source", {"source_id": source.id})
     group["tool_calls"] = [dict(group["tool_calls"][0], id=str(i)) for i in range(3)]
-    model = Model(config, [group])
+    model = ScriptedProvider([group], config=config)
 
     async def emit(*_):
         pass
@@ -107,7 +95,9 @@ async def test_cancelled_tool_group_is_closed_without_replaying_actions():
     assert results[2]["status"] == "not_executed"
     assert agent.messages[-1]["content"][1]["type"] == "image_url"
     assert not agent.windows.observations
-    next_model = Model(config, [call("ask_user", {"question": "请确认窗口仍然打开。"})])
+    next_model = ScriptedProvider(
+        [call("ask_user", {"question": "请确认窗口仍然打开。"})], config=config
+    )
     agent.resume(next_model, emit, False, "")
     assert (await agent.run("", []))["status"] == "waiting"
     assert len(executions) == 2
@@ -115,7 +105,7 @@ async def test_cancelled_tool_group_is_closed_without_replaying_actions():
 
 async def test_model_changes_rejected_and_only_clear_resets_session():
     config = ModelConfig(base_url="https://example.com/v1", model="test")
-    agent = Agent({}, Model(config, []), None)
+    agent = Agent({}, ScriptedProvider([], config=config), None)
     for field, value in [
         ("model", "other"),
         ("base_url", "https://other.example/v1"),
@@ -123,7 +113,10 @@ async def test_model_changes_rejected_and_only_clear_resets_session():
     ]:
         with pytest.raises(ValueError, match="原模型"):
             agent.resume(
-                Model(config.model_copy(update={field: value}), []), None, False, ""
+                ScriptedProvider([], config=config.model_copy(update={field: value})),
+                None,
+                False,
+                "",
             )
     for method, params in [
         ("add_text", {"text": "新增协议"}),

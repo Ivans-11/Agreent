@@ -9,6 +9,7 @@ from .provider import ProviderError, ContextLengthError
 from .context import ContextManager, estimate_tokens
 from .models import Review, Source, validate_citations
 from .source_tools import execute_source_tool
+from .window_reading import text_source as window_text_source
 from .tool_schema import available_tools
 from .review_guides import list_review_guides, read_review_guide
 from .window_session import WindowSession, WINDOW_TOOLS
@@ -95,6 +96,10 @@ class Agent:
                 {
                     "id": s.id,
                     "title": s.title,
+                    "origin": s.origin,
+                    "text_source_id": window_text_source(s, self.sources).id
+                    if s.window_target
+                    else s.id,
                     "blocks": len(s.blocks),
                     "read_blocks": sum((s.id, b.id) in self.read for b in s.blocks),
                     "has_image": bool(s.image),

@@ -7,10 +7,12 @@ from io import BytesIO
 import ipaddress
 from pathlib import Path
 import socket
+import ssl
 from urllib.parse import urljoin, urlsplit, urlunsplit
 import zipfile
 
 import aiohttp
+import certifi
 from aiohttp.abc import AbstractResolver
 from bs4 import BeautifulSoup
 from docx import Document
@@ -76,7 +78,11 @@ class PublicResolver(AbstractResolver):
 
 async def fetch_url(url: str) -> Source:
     url = public_url(url)
-    connector = aiohttp.TCPConnector(resolver=PublicResolver(), use_dns_cache=False)
+    connector = aiohttp.TCPConnector(
+        resolver=PublicResolver(),
+        use_dns_cache=False,
+        ssl=ssl.create_default_context(cafile=certifi.where()),
+    )
     timeout = aiohttp.ClientTimeout(total=35)
     async with aiohttp.ClientSession(
         connector=connector,

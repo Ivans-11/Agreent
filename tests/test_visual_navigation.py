@@ -1,23 +1,16 @@
 """Synthetic screenshots and native doubles test orchestration, not visual-model accuracy."""
 
+import base64
 import time
+from io import BytesIO
 
 import pytest
+from helpers import Window as NativeWindow
+from helpers import screenshot, setup_agent
+from PIL import ImageDraw
 
 from engine import window_capture, window_navigation, window_session, windows
 from engine.window_visual import validate_point
-from PIL import ImageDraw
-import base64
-from io import BytesIO
-from test_window_interaction import setup_agent, screenshot, Window as NativeWindow
-
-
-@pytest.fixture
-def window(monkeypatch):
-    fixture = NativeWindow()
-    monkeypatch.setattr(windows, "adapter", lambda *a, **k: fixture)
-    monkeypatch.setattr(windows.time, "sleep", lambda *a: None)
-    return fixture
 
 
 def test_screenshot_point_mapping_rejects_changes_and_unsafe_input():
@@ -63,7 +56,7 @@ def test_screenshot_point_mapping_rejects_changes_and_unsafe_input():
 async def test_visual_click_then_follow_preserves_scope_and_evidence(
     monkeypatch, window
 ):
-    agent, source, events = await setup_agent(
+    agent, source, _ = await setup_agent(
         monkeypatch,
         window,
         allow_interact=True,
@@ -72,7 +65,7 @@ async def test_visual_click_then_follow_preserves_scope_and_evidence(
         allow_follow=True,
     )
     monkeypatch.setattr(window_capture, "capture", lambda *_: screenshot())
-    monkeypatch.setattr(window, "controls", lambda: [])
+    monkeypatch.setattr(window, "controls", list)
     window.is_foreground = lambda: True
     destination = NativeWindow()
     destination.binding = dict(destination.binding, handle=8, title="服务协议 · 浏览器")
@@ -91,7 +84,7 @@ async def test_visual_click_then_follow_preserves_scope_and_evidence(
         return {"candidates": [destination.binding] if clicked else []}
 
     monkeypatch.setattr(window_session, "run_worker", worker)
-    seen, image = await agent.execute(
+    seen, _ = await agent.execute(
         "observe_window", {"source_id": source.id, "screenshot": True}
     )
     assert seen["screenshot_size"] == [600, 500] and not seen["controls"]

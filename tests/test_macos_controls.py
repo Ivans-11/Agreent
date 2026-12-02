@@ -7,6 +7,7 @@ from engine.window_policy import observation
 
 def adapter(nodes):
     window = object.__new__(MacWindow)
+    window.application = None
     window.nodes = list(nodes)
     window.binding = {"handle": 1, "pid": 2, "identity": "test", "title": "设置"}
     window.bounds = [100, 100, 600, 500]

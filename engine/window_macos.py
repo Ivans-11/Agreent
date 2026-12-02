@@ -150,6 +150,11 @@ class MacWindow:
         error, value = self.AX.AXUIElementCopyAttributeValue(element, name, None)
         return value if error == 0 else None
 
+    def page_url(self):
+        from .browser_page import mac_page_url
+
+        return mac_page_url(self)
+
     def enable_accessibility(self, application):
         # Electron/Chromium may initially publish only the window chrome. Request
         # its accessibility tree before traversing the selected window. Some
@@ -383,9 +388,8 @@ class MacWindow:
                 continue
             b = entry[q.kCGWindowBounds]
             rect = [float(b[k]) for k in ("X", "Y", "Width", "Height")]
-            if (
-                int(entry[q.kCGWindowOwnerPID]) == self.binding["pid"]
-                and all(abs(a - b) <= 2 for a, b in zip(rect, self.bounds))
+            if int(entry[q.kCGWindowOwnerPID]) == self.binding["pid"] and all(
+                abs(a - b) <= 2 for a, b in zip(rect, self.bounds)
             ):
                 return "window_hit"
             raise ValueError("窗口位置或所属进程已变化，请重新观察。")
@@ -404,7 +408,9 @@ class MacWindow:
         # AX/Quartz use top-left coordinates; AppKit uses bottom-left coordinates
         # relative to the primary screen, including for points on other displays.
         position = (point[0], primary.origin.y + primary.size.height - point[1])
-        return int(NSWindow.windowNumberAtPoint_belowWindowWithWindowNumber_(position, 0))
+        return int(
+            NSWindow.windowNumberAtPoint_belowWindowWithWindowNumber_(position, 0)
+        )
 
     def point_act(self, point, action):
         q = self.Quartz

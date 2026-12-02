@@ -4,9 +4,11 @@ import asyncio
 import json
 import os
 import sys
+import ssl
 from urllib.parse import urljoin
 
 import aiohttp
+import certifi
 from playwright.async_api import async_playwright
 
 from .sources import PublicResolver, public_url
@@ -14,7 +16,11 @@ from .sources import PublicResolver, public_url
 
 async def render(url):
     url = public_url(url)
-    connector = aiohttp.TCPConnector(resolver=PublicResolver(), use_dns_cache=False)
+    connector = aiohttp.TCPConnector(
+        resolver=PublicResolver(),
+        use_dns_cache=False,
+        ssl=ssl.create_default_context(cafile=certifi.where()),
+    )
     total_bytes = 0
     requests = 0
     main_status = None

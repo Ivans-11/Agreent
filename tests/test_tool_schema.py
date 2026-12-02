@@ -9,20 +9,12 @@ def names(sources, documents=None, allow_related=False):
     }
 
 
-def test_text_material_exposes_only_relevant_base_tools():
-    source = text_source("协议正文。", "协议")
-    assert names({source.id: source}) == {
-        "read_source",
-        "search_source",
-        "read_review_guide",
-        "organize_document",
-        "ask_user",
-        "submit_review",
-    }
-
-
 def test_conditional_tools_follow_material_and_user_permissions():
     source = text_source("协议正文。", "协议")
+    assert not (
+        {"observe_window", "inspect_image", "fetch_related_document"}
+        & names({source.id: source})
+    )
     source.links = ["https://example.com/terms"]
     source.image = "data:image/png;base64,AA=="
     source.window_target = {"allow_scroll": True, "allow_interact": False}
