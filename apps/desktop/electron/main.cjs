@@ -21,7 +21,7 @@ let window,
     model: '',
     api_key: '',
     max_tokens: 4000,
-    token_budget: 60000,
+    token_budget: 0,
     wire_api: 'chat',
     reasoning_effort: '',
   };
@@ -68,7 +68,7 @@ function validateSettings(value) {
     value.max_tokens < 512 ||
     value.max_tokens > 8000 ||
     !Number.isInteger(value.token_budget) ||
-    value.token_budget < 8000 ||
+    value.token_budget < 0 ||
     value.token_budget > 200000
   )
     throw new Error('用量限制超出支持范围');

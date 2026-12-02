@@ -112,8 +112,18 @@ export default function SettingsPanel({ close, saved }: { close: () => void; sav
                 onChange={(e) => setValue({ ...value, max_tokens: Number(e.target.value) })}
               />
             </label>
+          </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={value.token_budget > 0}
+              onChange={(e) => setValue({ ...value, token_budget: e.target.checked ? 60000 : 0 })}
+            />
+            限制每轮累计用量
+          </label>
+          {value.token_budget > 0 && (
             <label>
-              每轮累计用量上限
+              累计 token 上限
               <input
                 type="number"
                 min={8000}
@@ -122,10 +132,9 @@ export default function SettingsPanel({ close, saved }: { close: () => void; sav
                 onChange={(e) => setValue({ ...value, token_budget: Number(e.target.value) })}
               />
             </label>
-          </div>
+          )}
           <p className="small muted">
-            用量单位为
-            token。一次请求可能越过累计上限，此后停止调用；费用按服务商实际计费。密钥仅在系统安全存储可用时加密保存。
+            默认不限制累计用量和调用次数，可随时停止任务。开启用量限制后，在请求返回时检查，可能被最后一次请求超出；费用按服务商实际计费。密钥仅在系统安全存储可用时加密保存。
           </p>
           {message && (
             <p role="status" className="notice">

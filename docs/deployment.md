@@ -28,7 +28,7 @@ npm run dev
 - Codex 配置中的 `wire_api = "responses"` 对应 Responses；`model_reasoning_effort = "high"` 对应高推理强度。不要把端点后缀填入基础地址。旧配置默认使用 Chat Completions，仍可保留原密钥。
 - 密钥留空可用于本机免密模型；同一地址下留空保留已有密钥。更换地址不会沿用原服务密钥。
 - 密钥使用 Electron safeStorage（Windows DPAPI、macOS Keychain）加密；系统安全存储不可用时仅在内存保留。
-- 默认每次输出最多 4000 token，每轮累计 60000 token、24 次模型响应、36 次工具调用、4 分钟。累计额度在请求返回后检查，可能被最后一笔请求超出，不是服务商硬性费用封顶。
+- 默认每次输出最多 4000 token，不设累计 token、模型响应次数或工具调用总次数上限。模型设置可开启“限制每轮累计用量”（`token_budget=0` 表示关闭），已保存的非零额度继续保留。开启后额度在请求返回时检查，可能被最后一笔请求超出，不是服务商硬性费用封顶。保留每轮 4 分钟超时、上下文容量检查及具体工具自身的操作边界，可以随时停止任务。
 
 命令行检查真实服务时，先设置 `AGREEMENT_BASE_URL`、`AGREEMENT_MODEL`、`AGREEMENT_API_KEY` 环境变量，再运行：
 

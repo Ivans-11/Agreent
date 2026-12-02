@@ -15,7 +15,7 @@ class ModelConfig(BaseModel):
     wire_api: Literal["chat", "responses"] = "chat"
     reasoning_effort: Literal["", "low", "medium", "high"] = ""
     max_tokens: int = Field(default=4000, ge=512, le=8000)
-    token_budget: int = Field(default=60000, ge=8000, le=200000)
+    token_budget: int = Field(default=0, ge=0, le=200000)
 
     def endpoint(self):
         p = urlsplit(self.base_url)

@@ -202,6 +202,50 @@ async def test_agent_retries_invalid_citation_and_returns_real_coverage():
     assert result["tokens"] == 300
 
 
+async def test_unlimited_review_crosses_old_token_and_call_limits():
+    source = text_source("已支付的剩余期限继续有效。", "测试协议")
+    provider = ScriptedProvider(
+        [
+            *[
+                call("read_source", {"source_id": source.id, "start": 0, "count": 1})
+                for _ in range(40)
+            ],
+            call("submit_review", review_for(source)),
+        ]
+    )
+    provider.config.token_budget = 0
+    complete = provider.complete
+
+    async def high_usage(messages, tools):
+        reply, _ = await complete(messages, tools)
+        return reply, {"total_tokens": 5000}
+
+    provider.complete = high_usage
+
+    async def emit(*args):
+        pass
+
+    result = await Agent({source.id: source}, provider, emit).run("审查", [])
+    assert result["status"] == "completed"
+    assert result["tokens"] == 205000
+
+
+async def test_optional_token_budget_stops_before_tool_execution():
+    source = text_source("已支付的剩余期限继续有效。", "测试协议")
+    provider = ScriptedProvider(
+        [call("read_source", {"source_id": source.id, "start": 0, "count": 1})]
+    )
+    provider.config.token_budget = 50
+
+    async def emit(*args):
+        pass
+
+    agent = Agent({source.id: source}, provider, emit)
+    with pytest.raises(ValueError, match="你设置的累计 token 上限"):
+        await agent.run("审查", [])
+    assert not agent.read
+
+
 async def test_related_fetch_cannot_escape_link_allowlist():
     source = text_source("用户协议正文", "协议")
 

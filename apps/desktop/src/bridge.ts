@@ -8,7 +8,7 @@ export const defaults: Settings = {
   model: '',
   api_key: '',
   max_tokens: 4000,
-  token_budget: 60000,
+  token_budget: 0,
 };
 export const request = (
   method: string,

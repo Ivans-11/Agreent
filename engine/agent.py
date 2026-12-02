@@ -63,9 +63,8 @@ class Agent:
             if (self.allow_related or t["function"]["name"] != "fetch_related_document")
             and (has_window or t["function"]["name"] not in WINDOW_TOOLS)
         ]
-        calls = 0
         missing_tool_calls = 0
-        for _ in range(24):
+        while True:
             # Conservative character ceiling; do not silently truncate context or source evidence.
             if context_size(messages) > 180_000:
                 raise ValueError(
@@ -83,9 +82,12 @@ class Agent:
             await self.emit(
                 "usage", {"tokens": self.tokens, "estimated": self.token_estimated}
             )
-            if self.tokens > self.provider.config.token_budget:
+            if (
+                self.provider.config.token_budget
+                and self.tokens > self.provider.config.token_budget
+            ):
                 raise ValueError(
-                    "本轮达到模型用量上限，已停止继续调用。可减少材料或调整用量限制后重试。"
+                    "本轮达到你设置的累计 token 上限。可在模型设置中关闭累计用量限制，或提高额度后重试。"
                 )
             messages.append(reply)
             tool_calls = reply.get("tool_calls") or []
@@ -105,9 +107,6 @@ class Agent:
             images = []
             # Terminal calls must be alone so a discarded parallel call cannot mutate the session.
             for call in tool_calls:
-                calls += 1
-                if calls > 36:
-                    raise ValueError("已达到工具调用上限；请缩小问题范围后继续。")
                 name = call.get("function", {}).get("name", "")
                 try:
                     args = json.loads(call.get("function", {}).get("arguments", "{}"))
@@ -174,7 +173,6 @@ class Agent:
                         ],
                     }
                 )
-        raise ValueError("本轮分析未能在限制内完成。请聚焦一个问题后重试。")
 
     async def execute(self, name, args):
         if name in WINDOW_TOOLS:
