@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ShellAction } from '../../../../contracts/types';
 import Icon from './Icon';
 
@@ -14,12 +15,13 @@ export default function ToolRail({
   onNewSession: () => void;
   onSession: () => void;
 }) {
+  const [hint, setHint] = useState<string | null>(null);
   return (
     <nav className="tool-rail" aria-label="协议工具">
       <img
         className="rail-brand"
         src={new URL('../../assets/brand.svg', import.meta.url).href}
-        alt="协议审查"
+        alt="Agreent 协议审查"
         draggable={false}
       />
       <div className="rail-inputs">
@@ -44,15 +46,44 @@ export default function ToolRail({
         ))}
       </div>
       <div className="rail-bottom">
-        <button disabled={busy} onClick={onSession} aria-label="会话归档" title="会话归档">
-          <Icon name="archive" size={18} />
-        </button>
-        <button disabled={busy} onClick={onNewSession} aria-label="新建会话" title="新建会话">
-          <Icon name="newSession" size={18} />
-        </button>
-        <button disabled={busy} onClick={onSettings} aria-label="模型设置" title="模型设置">
-          <Icon name="settings" size={18} />
-        </button>
+        {(
+          [
+            ['archive', '会话归档', onSession],
+            ['newSession', '新建会话', onNewSession],
+            ['settings', '模型设置', onSettings],
+          ] as const
+        ).map(([icon, label, action]) => (
+          <div
+            className="rail-action"
+            key={icon}
+            onMouseEnter={() => setHint(label)}
+            onMouseLeave={() => setHint(null)}
+            onFocus={() => setHint(label)}
+            onBlur={() => setHint(null)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && hint) {
+                event.stopPropagation();
+                setHint(null);
+              }
+            }}
+          >
+            <button
+              disabled={busy}
+              onClick={() => {
+                setHint(null);
+                action();
+              }}
+              aria-label={label}
+            >
+              <Icon name={icon} size={18} />
+            </button>
+            {hint === label && (
+              <span className="rail-tooltip" role="tooltip">
+                {label}
+              </span>
+            )}
+          </div>
+        ))}
       </div>
     </nav>
   );
