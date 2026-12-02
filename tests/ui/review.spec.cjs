@@ -267,6 +267,9 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await expect(page.locator('.review-progress')).toBeVisible();
     await expect(page.locator('.conversation-assistant')).toHaveCount(1);
     await expect.poll(() => typeof releaseReview).toBe('function');
+    await expect(page.locator('.conversation-user').last()).toContainText(
+      '请结合剩余有效期再解释一次。',
+    );
     // Reading earlier messages must not be interrupted when the next answer arrives.
     await page.locator('.workspace').evaluate((el) => {
       el.scrollTop = 0;
@@ -290,7 +293,30 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     expect(exported).not.toContain('第 2 轮：');
     await page.getByRole('button', { name: '收起', exact: true }).click();
     await expect(page.locator('.conversation-assistant')).toHaveCount(2);
-    await page.getByRole('button', { name: '展开', exact: true }).click();
+    await expect(page.locator('.review-preview')).toHaveCount(2);
+    await page.setViewportSize({ width: 500, height: 700 });
+    await expect(page.locator('.conversation-assistant .results')).toHaveCount(0);
+    await expect(page.locator('.review-preview').first().locator('.preview-finding')).toHaveCount(
+      3,
+    );
+    await expect(page.locator('.review-preview').last()).toContainText('第 2 轮：');
+    // Opening an older preview must expand that round, rather than jump to the latest.
+    await page.getByRole('button', { name: '查看全部', exact: true }).first().click();
+    // Native Electron bounds change after the renderer switches to expanded content.
+    await page.setViewportSize({ width: 1120, height: 780 });
+    await expect(page.locator('.review-preview')).toHaveCount(0);
+    await expect(page.locator('.conversation-assistant .results')).toHaveCount(2);
+    await expect(
+      page.locator('.conversation-assistant').first().locator('.message-author'),
+    ).toBeInViewport();
+    await expect(page.locator('.conversation-assistant').first().locator('.summary')).toContainText(
+      '第 1 轮：',
+    );
+    await page.getByRole('button', { name: '收起', exact: true }).click();
+    await page.locator('.review-preview').last().locator('.preview-finding').first().click();
+    await expect(
+      page.locator('.conversation-assistant').last().locator('.message-author'),
+    ).toBeInViewport();
     await page.screenshot({
       path: 'test-results/desktop-review.png',
       fullPage: true,

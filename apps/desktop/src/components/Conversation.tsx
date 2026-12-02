@@ -2,11 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Citation, ConversationEntry, Result, Source } from '../../../../contracts/types';
 import Icon from './Icon';
 import ReviewResults from './ReviewResults';
+import ReviewPreview from './ReviewPreview';
 import './Conversation.css';
 
 export default function Conversation({
   entries,
   active,
+  expanded,
+  onExpand,
   sources,
   onSource,
   onCitation,
@@ -14,6 +17,8 @@ export default function Conversation({
 }: {
   entries: ConversationEntry[];
   active: boolean;
+  expanded: boolean;
+  onExpand: () => void;
   sources: Source[];
   onSource: (id: string) => void;
   onCitation: (citation: Citation) => void;
@@ -21,18 +26,47 @@ export default function Conversation({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  const expandTarget = useRef<string | null>(null);
   const [unseen, setUnseen] = useState(false);
   const latest = entries.at(-1);
 
-  function showLatest() {
+  function scrollToEntry(entry: Element | null | undefined) {
     const container = root.current?.parentElement;
-    const entry = root.current?.querySelector<HTMLElement>('[data-latest]');
     if (container && entry) {
       container.scrollTop +=
         entry.getBoundingClientRect().top - container.getBoundingClientRect().top - 16;
     }
+  }
+  function showLatest() {
+    scrollToEntry(root.current?.querySelector('[data-latest]'));
     setUnseen(false);
   }
+  useLayoutEffect(() => {
+    if (!expanded || !expandTarget.current) return;
+    const entry = root.current?.querySelector(
+      `[data-entry-id="${CSS.escape(expandTarget.current)}"]`,
+    );
+    const container = root.current?.parentElement;
+    expandTarget.current = null;
+    if (!entry || !container) return;
+    const align = () => scrollToEntry(entry);
+    align();
+    // Electron resizes the native window after React expands the content.
+    const observer = new ResizeObserver(align);
+    observer.observe(container);
+    const release = () => observer.disconnect();
+    container.addEventListener('wheel', release, { passive: true });
+    container.addEventListener('pointerdown', release);
+    container.addEventListener('touchstart', release, { passive: true });
+    container.addEventListener('keydown', release);
+    return () => {
+      release();
+      container.removeEventListener('wheel', release);
+      container.removeEventListener('pointerdown', release);
+      container.removeEventListener('touchstart', release);
+      container.removeEventListener('keydown', release);
+    };
+  }, [expanded, active, latest?.id]);
   useEffect(() => {
     const container = root.current?.parentElement;
     if (!container) return;
@@ -60,6 +94,7 @@ export default function Conversation({
       {entries.map((entry) => (
         <section
           key={entry.id}
+          data-entry-id={entry.id}
           className={`conversation-entry conversation-${entry.kind}`}
           aria-label={
             entry.kind === 'assistant'
@@ -112,6 +147,14 @@ export default function Conversation({
                 );
               })}
             </div>
+          ) : !expanded ? (
+            <ReviewPreview
+              result={entry.result}
+              onExpand={() => {
+                expandTarget.current = entry.id;
+                onExpand();
+              }}
+            />
           ) : (
             <ReviewResults
               result={entry.result}

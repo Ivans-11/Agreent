@@ -367,6 +367,8 @@ export default function App() {
               <Conversation
                 entries={conversation}
                 active={!inputVisible}
+                expanded={expanded}
+                onExpand={() => expand(true)}
                 sources={sources}
                 onSource={showSource}
                 onCitation={showCitation}

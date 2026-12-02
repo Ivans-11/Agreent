@@ -1,0 +1,92 @@
+.review-preview {
+  padding: 0;
+}
+.review-preview .section-head h2 {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.review-preview .section-head button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: #edf2e6;
+  color: #627652;
+  padding: 4px 8px;
+  font-size: 10px;
+  border-radius: 6px;
+}
+.preview-summary {
+  font-size: 14px;
+  color: #4b5943;
+  line-height: 1.85;
+  margin: 17px 0 22px;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.preview-finding {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 11px;
+  padding: 16px 0;
+  border: 0;
+  border-top: 1px solid #e7ede0;
+  border-radius: 0;
+  text-align: left;
+  background: transparent;
+  white-space: normal;
+}
+.preview-finding:hover:not(:disabled) {
+  background: #f3f7ec;
+  border-color: #e7ede0;
+}
+.finding-indicator {
+  width: 6px;
+  height: 6px;
+  border: 1px solid #a4b197;
+  border-radius: 50%;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 6px;
+}
+.finding-indicator.high {
+  background: #bb7154;
+  border-color: #bb7154;
+}
+.finding-indicator.check {
+  background: #b19c54;
+  border-color: #b19c54;
+}
+.finding-text {
+  min-width: 0;
+  flex: 1;
+}
+.finding-text > span {
+  display: block;
+  font-size: 10px;
+  margin-bottom: 4px;
+  color: #849375;
+}
+.finding-text > .level-high {
+  color: #a35e44;
+}
+.finding-text strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.7;
+  color: #394c2f;
+}
+.preview-finding > .icon {
+  color: #acb79f;
+}
+.scope-note {
+  font-size: 10px;
+  border-left: 2px solid #c0ad74;
+  padding-left: 10px;
+  margin-top: 15px;
+  color: #8b7b50;
+}
