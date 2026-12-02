@@ -3,6 +3,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, Field
+from .document_markdown import validate_markdown
 
 
 class Passage(BaseModel):
@@ -19,6 +20,10 @@ class Passage(BaseModel):
     transcription: str = Field(
         default="",
         description="仅图片填写转写正文，展示时标为未逐字核验；文字材料留空。",
+    )
+    markdown: str = Field(
+        default="",
+        description="可选的 Markdown 排版，支持标题、强调、列表、表格、引用和链接；只改变格式，不增删措辞。仅用于单个文字块或图片转写，跨块范围须拆为多个 passage。链接须来自该材料 links 或原文，不可编造；不支持 HTML、图片或相对链接。填写时优先按此格式展示，quote 仍须是逐字原文。",
     )
     layout: Literal["heading", "paragraphs", "list", "table_row"] = Field(
         default="paragraphs",
@@ -95,6 +100,11 @@ def organize(plan: DocumentPlan, sources, read, documents):
                         },
                     }
                 )
+        if passage.markdown:
+            if len(pieces) != 1:
+                raise ValueError("Markdown 排版须对应单个文字块；请拆为多个 passage。")
+            validate_markdown(passage.markdown, pieces[0]["text"], source)
+            pieces[0]["markdown"] = passage.markdown
         parts.append(
             {
                 "layout": passage.layout,

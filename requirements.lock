@@ -49,6 +49,10 @@ lxml==6.2.1
     # via python-docx
 macholib==1.16.4 ; sys_platform == 'darwin'
     # via pyinstaller
+markdown-it-py==4.3.0
+    # via agreement-agent-engine (pyproject.toml)
+mdurl==0.1.2
+    # via markdown-it-py
 multidict==7.2.1
     # via
     #   aiohttp

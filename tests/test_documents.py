@@ -76,3 +76,40 @@ def test_image_transcription_is_explicitly_unverified_and_requires_viewing():
     part = document["parts"][0]
     assert part["transcribed"] is True
     assert part["pieces"][0]["citation"]["quote"] == ""
+
+
+def test_markdown_preserves_raw_evidence_and_validates_text_and_links():
+    source = text_source("取消续费后，已购期限继续有效。退款规则", "协议")
+    source.links = ["https://example.com/refund"]
+    markdown = "取消续费后，**已购期限**继续有效。[退款规则](https://example.com/refund)"
+    sources, read = {source.id: source}, {(source.id, "b1")}
+    doc = organize(plan(source, markdown=markdown), sources, read, {})
+    piece = doc["parts"][0]["pieces"][0]
+    assert piece["text"] == piece["citation"]["quote"] == source.blocks[0].text
+    assert piece["markdown"] == markdown
+    for value in [
+        markdown.replace("继续有效", "立即失效"),
+        markdown.replace("example.com", "invented.example"),
+        markdown + '<img src="https://example.com/tracker">',
+        markdown + "![ ](https://example.com/refund)",
+    ]:
+        with pytest.raises(ValueError):
+            organize(plan(source, markdown=value), sources, read, {})
+    with pytest.raises(ValueError, match="读取"):
+        organize(plan(source, markdown=markdown), sources, set(), {})
+
+
+def test_markdown_table_and_image_transcription_keep_scope():
+    source = text_source("项目\n规则\n有效期\n至本期结束", "表格")
+    markdown = "| 项目 | 规则 |\n| --- | --- |\n| 有效期 | 至本期结束 |"
+    doc = organize(plan(source, markdown=markdown), {source.id: source}, {(source.id, "b1")}, {})
+    assert doc["parts"][0]["pieces"][0]["markdown"] == markdown
+    source.image = "data:image/png;base64,test"
+    image_plan = plan(source, start_block="image", transcription=source.blocks[0].text, markdown=markdown)
+    image_doc = organize(image_plan, {source.id: source}, {(source.id, "image")}, {})
+    assert image_doc["parts"][0]["transcribed"]
+    assert image_doc["parts"][0]["pieces"][0]["citation"]["quote"] == ""
+    multi = text_source("第一条\n\n第二条", "协议")
+    with pytest.raises(ValueError, match="单个文字块"):
+        organize(plan(multi, end_block="b2", markdown="第一条\n\n第二条"),
+                 {multi.id: multi}, {(multi.id, "b1"), (multi.id, "b2")}, {})

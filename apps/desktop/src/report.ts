@@ -40,7 +40,7 @@ export function reportMarkdown(result: Result | null, sources: Source[], modelLa
               ...(part.transcribed ? ['图片转写，未经逐字核验：'] : []),
               ...part.pieces.map(
                 (piece) =>
-                  `${part.layout === 'heading' ? '#### ' : part.layout === 'list' ? '- ' : ''}${piece.text}\n\n来源：${piece.citation.source_id} · ${piece.citation.block_id}`,
+                  `${piece.markdown || `${part.layout === 'heading' ? '#### ' : part.layout === 'list' ? '- ' : ''}${piece.text}`}\n\n来源：${piece.citation.source_id} · ${piece.citation.block_id}`,
               ),
             ]),
           ]),

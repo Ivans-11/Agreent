@@ -29,7 +29,7 @@ export interface OrganizedDocument {
   parts: {
     layout: 'heading' | 'paragraphs' | 'list' | 'table_row';
     transcribed: boolean;
-    pieces: { text: string; citation: Citation }[];
+    pieces: { text: string; markdown?: string; citation: Citation }[];
   }[];
 }
 export interface Finding {
@@ -124,6 +124,7 @@ export interface Bridge {
     allowFollow?: boolean,
   ): Promise<Source>;
   exportReport(content: string): Promise<boolean>;
+  openExternal(url: string): Promise<void>;
 }
 
 export type ShellAction = 'text' | 'url' | 'file' | 'capture' | 'preview' | 'settings';

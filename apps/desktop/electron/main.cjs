@@ -65,6 +65,13 @@ async function loadSettings() {
 }
 
 function registerHandlers() {
+  handle('links:open', async (value) => {
+    if (typeof value !== 'string') throw new Error('链接无效');
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+      throw new Error('仅支持普通网页链接');
+    await systemShell.openExternal(url.href);
+  });
   handle('engine:request', (id, method, params) => {
     if (typeof id !== 'string' || id.length > 100 || !params || typeof params !== 'object')
       throw new Error('无效请求');

@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
-async function setup(page) {
-  await page.addInitScript(() => {
+async function setup(page, markdown = false) {
+  await page.addInitScript((markdown) => {
     // Human-written fixture for navigation, never a claim about model organization quality.
     const png =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5h8AAAAASUVORK5CYII=';
@@ -51,6 +51,28 @@ async function setup(page) {
       scope_note: '',
       parts: [paragraph(sources[2], '仅在用户选择相应功能后处理必要信息。')],
     };
+    if (markdown) {
+      const text = '取消续费后，已购期限继续有效。退款规则';
+      sources[0].blocks = [{ id: 'b1', text }];
+      sources[0].links = ['https://example.com/refund'];
+      const body = paragraph(sources[0], text);
+      body.pieces[0].markdown =
+        '取消续费后，已购**期限**继续有效。[退款规则](https://example.com/refund)';
+      terms.parts = [
+        body,
+        {
+          layout: 'paragraphs',
+          transcribed: false,
+          pieces: [
+            {
+              text: '项目 规则 有效期 至本期结束',
+              markdown: '| 项目 | 规则 |\n| --- | --- |\n| 有效期 | 至本期结束 |',
+              citation: { source_id: 's0', block_id: 'b2', quote: '' },
+            },
+          ],
+        },
+      ];
+    }
     let imported = 0;
     let event;
     window.agreement = {
@@ -64,6 +86,13 @@ async function setup(page) {
       onEvent: (callback) => {
         event = callback;
         return () => {};
+      },
+      openExternal: async (url) => {
+        window.openedAgreementLink = url;
+      },
+      exportReport: async (text) => {
+        window.exportedAgreement = text;
+        return true;
       },
       request: async (id, method) => {
         if (method === 'add_text') return sources[imported++];
@@ -84,7 +113,11 @@ async function setup(page) {
                   conditions: '',
                   suggestion: '',
                   citations: [
-                    { source_id: 's0', block_id: 'b1', quote: sources[0].blocks[0].text },
+                    {
+                      source_id: 's0',
+                      block_id: 'b1',
+                      quote: markdown ? '已购期限继续有效。退款规则' : sources[0].blocks[0].text,
+                    },
                     { source_id: 's2', block_id: 'image', quote: '' },
                   ],
                 },
@@ -100,7 +133,7 @@ async function setup(page) {
         return {};
       },
     };
-  });
+  }, markdown);
   await page.setViewportSize({ width: 1120, height: 780 });
   await page.goto('/');
   for (let i = 0; i < 2; i++) {
@@ -192,4 +225,35 @@ test('ambiguous body matches and image citations open raw evidence', async ({ pa
   await page.getByRole('button', { name: '原文依据 2 ↗' }).click();
   await expect(reader.locator('.source-image')).toBeVisible();
   await expect(reader.locator('mark')).toHaveCount(0);
+});
+
+test('Markdown formatting and links retain cross-node citation navigation', async ({ page }) => {
+  const reader = await setup(page, true);
+  await expect(reader.locator('strong', { hasText: '期限' })).toHaveCount(1);
+  await expect(reader.getByRole('cell', { name: '至本期结束' })).toBeVisible();
+  await page.getByRole('button', { name: '原文依据 1 ↗' }).click();
+  await expect(reader.getByRole('button', { name: '整理正文', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(reader.locator('[data-citation-target]')).toBeVisible();
+  expect(await reader.locator('mark').allTextContents()).toEqual([
+    '已购',
+    '期限',
+    '继续有效。',
+    '退款规则',
+  ]);
+  await reader.getByRole('link', { name: '退款规则' }).click();
+  expect(await page.evaluate(() => window.openedAgreementLink)).toBe('https://example.com/refund');
+  await reader.getByRole('button', { name: '查看原始材料', exact: true }).click();
+  await expect(reader.locator('mark')).toHaveText('已购期限继续有效。退款规则');
+  await reader.getByRole('button', { name: '返回正文阅读位置' }).click();
+  await page.screenshot({ path: 'test-results/reader-markdown.png' });
+  await page.getByRole('button', { name: '导出记录', exact: true }).click();
+  const exported = await page.evaluate(() => window.exportedAgreement);
+  expect(exported).toContain('[退款规则](https://example.com/refund)');
+  expect(exported).toContain('来源：s0 · b1');
+  expect(exported).toContain('> 已购期限继续有效。退款规则');
+  await page.setViewportSize({ width: 500, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(500);
 });

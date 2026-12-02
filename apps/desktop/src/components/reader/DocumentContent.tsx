@@ -1,6 +1,7 @@
 import type { Citation, OrganizedDocument, Source } from '../../../../../contracts/types';
 import { sourceLabel } from './SourceList';
 import type { DocumentTarget } from './citationTarget';
+import MarkdownBody from './MarkdownBody';
 
 export default function DocumentContent({
   current,
@@ -43,7 +44,24 @@ export default function DocumentContent({
           {part.transcribed && (
             <span className="transcription-note">图片转写 · 请对照原图核验</span>
           )}
-          {part.layout === 'list' ? (
+          {part.pieces.some((piece) => piece.markdown) ? (
+            part.pieces.map((piece, i) => {
+              const active =
+                target?.documentId === current.id && target.part === index && target.piece === i;
+              return (
+                <div
+                  key={i}
+                  className={active ? 'markdown-citation-target' : undefined}
+                  data-citation-target={active ? true : undefined}
+                >
+                  <MarkdownBody
+                    value={piece.markdown || piece.text}
+                    quote={active ? target.citation.quote : ''}
+                  />
+                </div>
+              );
+            })
+          ) : part.layout === 'list' ? (
             <ul>
               {part.pieces.map((piece, i) => (
                 <li key={i}>{text(piece.text, index, i)}</li>
