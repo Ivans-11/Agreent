@@ -11,11 +11,13 @@ const {
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { EngineBridge } = require('./bridge.cjs');
+const { createFloatingShell } = require('./floating.cjs');
 
 let window,
   engine,
   settings = { base_url: '', model: '', api_key: '', max_tokens: 4000, token_budget: 60000 };
 let windowChoices = new Map();
+let shell;
 const root = path.resolve(__dirname, '../../..');
 const secureAvailable = () =>
   safeStorage.isEncryptionAvailable() &&
@@ -179,7 +181,7 @@ function registerHandlers() {
       fetchWindowIcons: false,
     });
     windowChoices = new Map(
-      choices.filter((x) => x.name !== window.getTitle()).map((x) => [x.id, x.name]),
+      choices.filter((x) => !shell?.isOwnWindow(x.id)).map((x) => [x.id, x.name]),
     );
     return choices
       .filter((x) => windowChoices.has(x.id))
@@ -225,11 +227,16 @@ function registerHandlers() {
 app.whenReady().then(async () => {
   await loadSettings();
   window = new BrowserWindow({
-    width: 1360,
-    height: 900,
-    minWidth: 980,
-    minHeight: 680,
-    backgroundColor: '#f5f5f1',
+    width: 460,
+    height: 640,
+    frame: false,
+    show: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    backgroundColor: '#ffffff',
     title: '协议审查助手',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -273,6 +280,7 @@ app.whenReady().then(async () => {
     },
   );
   registerHandlers();
+  shell = createFloatingShell(window, root);
   if (!app.isPackaged && process.env.AGREEMENT_DEV === '1')
     await window.loadURL('http://127.0.0.1:5173');
   else await window.loadFile(path.join(root, 'dist/index.html'));

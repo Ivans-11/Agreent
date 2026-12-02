@@ -1,6 +1,25 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('agreement', {
+  shell: {
+    get: () => ipcRenderer.invoke('shell:get'),
+    menu: (open) => ipcRenderer.invoke('shell:menu', open),
+    open: (action) => ipcRenderer.invoke('shell:open', action),
+    hide: () => ipcRenderer.invoke('shell:hide'),
+    expand: (value) => ipcRenderer.invoke('shell:expand', value),
+    status: (value) => ipcRenderer.invoke('shell:status', value),
+    drag: (stage) => ipcRenderer.invoke('shell:drag', stage),
+    onState: (callback) => {
+      const fn = (_event, value) => callback(value);
+      ipcRenderer.on('shell:state', fn);
+      return () => ipcRenderer.removeListener('shell:state', fn);
+    },
+    onAction: (callback) => {
+      const fn = (_event, value) => callback(value);
+      ipcRenderer.on('shell:action', fn);
+      return () => ipcRenderer.removeListener('shell:action', fn);
+    },
+  },
   request: (id, method, params) => ipcRenderer.invoke('engine:request', id, method, params),
   onEvent: (callback) => {
     const handler = (_event, value) => callback(value);

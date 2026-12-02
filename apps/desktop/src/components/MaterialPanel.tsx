@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { Source } from '../../../../contracts/types';
+import type { ShellAction, Source } from '../../../../contracts/types';
+import { useEffect } from 'react';
 
 interface Props {
   sources: Source[];
@@ -11,13 +12,34 @@ interface Props {
   onCapture: () => void;
   onSelect: (id: string) => void;
   onRemove: (id: string) => void;
+  action?: ShellAction | null;
+  onActionHandled?: () => void;
 }
 
 export default function MaterialPanel(props: Props) {
-  const { sources, selected, busy, onText, onFiles, onPdf, onCapture, onSelect, onRemove } = props;
+  const {
+    sources,
+    selected,
+    busy,
+    onText,
+    onFiles,
+    onPdf,
+    onCapture,
+    onSelect,
+    onRemove,
+    action,
+    onActionHandled,
+  } = props;
   const [input, setInput] = useState('');
   const [mode, setMode] = useState<'text' | 'url'>('text');
   const [pdfPages, setPdfPages] = useState('1');
+  useEffect(() => {
+    if (!action) return;
+    if (action === 'text' || action === 'url') setMode(action);
+    if (action === 'file') onFiles();
+    if (action === 'capture') onCapture();
+    onActionHandled?.();
+  }, [action]);
   return (
     <aside className="sidebar">
       <section

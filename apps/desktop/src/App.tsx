@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Citation, Result, Source } from '../../../contracts/types';
+import type { Citation, Result, ShellAction, Source } from '../../../contracts/types';
 import { api, request, errorMessage } from './bridge';
 import SettingsPanel from './components/SettingsPanel';
 import Capture from './components/CaptureWindow';
@@ -7,6 +7,8 @@ import ReviewResults from './components/ReviewResults';
 import SourcePreview from './components/SourcePreview';
 import { reportMarkdown } from './report';
 import MaterialPanel from './components/MaterialPanel';
+import ReviewPreview from './components/ReviewPreview';
+import './floating.css';
 
 export default function App() {
   const [sources, setSources] = useState<Source[]>([]);
@@ -24,6 +26,9 @@ export default function App() {
   const [highlight, setHighlight] = useState<Citation | null>(null);
   const [conversation, setConversation] = useState<string[]>([]);
   const [tokens, setTokens] = useState(0);
+  const [shellAction, setShellAction] = useState<ShellAction | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [inputVisible, setInputVisible] = useState(false);
   const task = useRef<string | null>(null);
   const currentSource = sources.find((s) => s.id === selected);
   const refreshSettings = () =>
@@ -47,15 +52,40 @@ export default function App() {
       if (event.event === 'source')
         setSources((old) => [...old.filter((s) => s.id !== event.data.id), event.data]);
     });
+    const offAction = api?.shell?.onAction((action) => {
+      if (action === 'settings') setSettingsOpen(true);
+      else if (action === 'preview') setInputVisible(false);
+      else {
+        setInputVisible(true);
+        setShellAction(action);
+      }
+    });
+    const offState = api?.shell?.onState((state) => {
+      setExpanded(state.expanded);
+    });
     request('ping').catch((e) => setError(errorMessage(e)));
-    return off;
+    return () => {
+      off?.();
+      offAction?.();
+      offState?.();
+    };
   }, []);
   useEffect(() => {
-    if (highlight)
+    api?.shell?.status(busy ? 'busy' : error ? 'error' : result ? 'ready' : 'idle');
+  }, [busy, error, result]);
+  useEffect(() => {
+    const hide = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !captureOpen && !settingsOpen) api?.shell?.hide();
+    };
+    window.addEventListener('keydown', hide);
+    return () => window.removeEventListener('keydown', hide);
+  }, [captureOpen, settingsOpen]);
+  useEffect(() => {
+    if (highlight && expanded)
       document
         .getElementById(`block-${highlight.block_id}`)
         ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [highlight, selected]);
+  }, [highlight, selected, expanded]);
 
   function addSource(source: Source) {
     setSources((old) => [...old.filter((s) => s.id !== source.id), source]);
@@ -63,6 +93,7 @@ export default function App() {
     setResult(null);
     setHighlight(null);
     setConsent(false);
+    setInputVisible(false);
   }
   async function perform(action: () => Promise<void>, label: string) {
     setBusy(true);
@@ -123,6 +154,7 @@ export default function App() {
     }, '移除材料');
   }
   async function review() {
+    setInputVisible(false);
     const id = crypto.randomUUID();
     task.current = id;
     setTokens(0);
@@ -143,16 +175,27 @@ export default function App() {
   function showCitation(c: Citation) {
     setSelected(c.source_id);
     setHighlight(c);
+    expand(true);
+  }
+  function expand(value: boolean) {
+    setExpanded(value);
+    api?.shell?.expand(value);
+  }
+  function inputAction(action: ShellAction) {
+    if (busy) return;
+    setInputVisible(true);
+    setShellAction(action);
   }
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell floating-panel ${expanded ? 'expanded' : 'compact'} ${inputVisible ? 'show-input' : ''}`}
+    >
       <header>
         <div className="brand">
           <h1>协议审查</h1>
         </div>
         <div className="header-actions">
-          <span className="model-status">{modelLabel}</span>
           <button disabled={busy} onClick={() => setSettingsOpen(true)}>
             模型设置
           </button>
@@ -171,8 +214,31 @@ export default function App() {
           >
             清空会话
           </button>
+          <button className="panel-control" onClick={() => expand(!expanded)}>
+            {expanded ? '收起' : '展开'}
+          </button>
+          <button className="panel-control" onClick={() => api?.shell?.hide()}>
+            隐藏
+          </button>
         </div>
       </header>
+      <div className="floating-toolbar">
+        <button disabled={busy} onClick={() => inputAction('file')}>
+          文件
+        </button>
+        <button disabled={busy} onClick={() => inputAction('url')}>
+          链接
+        </button>
+        <button disabled={busy} onClick={() => inputAction('text')}>
+          文本
+        </button>
+        <button disabled={busy} onClick={() => inputAction('capture')}>
+          窗口
+        </button>
+        <span className="model-status" title={modelLabel}>
+          {modelLabel}
+        </span>
+      </div>
       {!api && (
         <div className="banner">
           当前为浏览器界面预览。请运行桌面应用以使用文件、窗口与模型功能。
@@ -185,6 +251,11 @@ export default function App() {
         </div>
       )}
       <main>
+        {!expanded && inputVisible && (
+          <div className="input-back">
+            <button onClick={() => setInputVisible(false)}>返回审查</button>
+          </div>
+        )}
         <MaterialPanel
           sources={sources}
           selected={selected}
@@ -201,11 +272,24 @@ export default function App() {
           onSelect={(id) => {
             setSelected(id);
             setHighlight(null);
+            expand(true);
           }}
           onRemove={removeSource}
+          action={shellAction}
+          onActionHandled={() => setShellAction(null)}
         />
 
         <section className="workspace">
+          {!expanded && sources.length > 0 && (
+            <div className="compact-materials">
+              <span>
+                {sources.length} 份材料 · {sources[sources.length - 1].title}
+              </span>
+              <button onClick={() => setInputVisible(!inputVisible)}>
+                {inputVisible ? '返回审查' : '管理材料'}
+              </button>
+            </div>
+          )}
           <div className="review-heading">
             <h2>审查</h2>
           </div>
@@ -272,17 +356,21 @@ export default function App() {
               </div>
             )}
           </div>
-          <ReviewResults
-            result={result}
-            busy={busy}
-            conversation={conversation}
-            onCitation={showCitation}
-            onExport={() =>
-              api
-                ?.exportReport(reportMarkdown(result, sources, modelLabel))
-                .catch((e) => setError(errorMessage(e)))
-            }
-          />
+          {!expanded ? (
+            <ReviewPreview result={result} busy={busy} onExpand={() => expand(true)} />
+          ) : (
+            <ReviewResults
+              result={result}
+              busy={busy}
+              conversation={conversation}
+              onCitation={showCitation}
+              onExport={() =>
+                api
+                  ?.exportReport(reportMarkdown(result, sources, modelLabel))
+                  .catch((e) => setError(errorMessage(e)))
+              }
+            />
+          )}
         </section>
 
         <SourcePreview currentSource={currentSource} highlight={highlight} />

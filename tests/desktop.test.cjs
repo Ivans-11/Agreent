@@ -2,6 +2,40 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { EngineBridge } = require('../apps/desktop/electron/bridge.cjs');
+const {
+  launcherBounds,
+  panelBounds,
+  HANDLE,
+} = require('../apps/desktop/electron/floating-geometry.cjs');
+
+test('floating menu stays on screen without moving its handle at every screen corner', () => {
+  for (const area of [
+    { x: 0, y: 25, width: 1440, height: 875 },
+    { x: -1280, y: 0, width: 1280, height: 720 },
+  ]) {
+    for (const x of [area.x, area.x + area.width - HANDLE])
+      for (const y of [area.y, area.y + area.height - HANDLE]) {
+        const opened = launcherBounds({ x, y }, area, true);
+        assert.deepEqual(opened.anchor, { x, y });
+        const b = opened.bounds;
+        assert.ok(
+          b.x >= area.x &&
+            b.y >= area.y &&
+            b.x + b.width <= area.x + area.width &&
+            b.y + b.height <= area.y + area.height,
+        );
+        for (const expanded of [true, false]) {
+          const p = panelBounds({ x, y }, area, expanded);
+          assert.ok(
+            p.x >= area.x &&
+              p.y >= area.y &&
+              p.x + p.width <= area.x + area.width &&
+              p.y + p.height <= area.y + area.height,
+          );
+        }
+      }
+  }
+});
 
 test('desktop bridge connects to real Python process, imports and clears materials', async () => {
   const python =

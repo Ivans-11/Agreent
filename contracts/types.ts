@@ -72,6 +72,17 @@ export interface WindowChoice {
   thumbnail: string;
 }
 export interface Bridge {
+  shell?: {
+    get(): Promise<ShellState>;
+    menu(open: boolean): Promise<void>;
+    open(action: ShellAction): Promise<void>;
+    hide(): Promise<void>;
+    expand(value: boolean): Promise<void>;
+    status(phase: ShellState['phase']): Promise<void>;
+    drag(stage: 'start' | 'move' | 'end'): Promise<void>;
+    onState(callback: (state: ShellState) => void): () => void;
+    onAction(callback: (action: ShellAction) => void): () => void;
+  };
   request(id: string, method: string, params: unknown): Promise<any>;
   onEvent(callback: (event: EngineEvent) => void): () => void;
   pickFile(requestId: string): Promise<Source | null>;
@@ -83,6 +94,15 @@ export interface Bridge {
   captureWindow(id: string): Promise<{ data: string; name: string }>;
   bindWindow(id: string, allowScroll: boolean): Promise<Source>;
   exportReport(content: string): Promise<boolean>;
+}
+
+export type ShellAction = 'text' | 'url' | 'file' | 'capture' | 'preview' | 'settings';
+export interface ShellState {
+  direction?: { horizontal: 'left' | 'right'; vertical: 'up' | 'down' };
+  menuOpen: boolean;
+  expanded: boolean;
+  visible: boolean;
+  phase: 'idle' | 'busy' | 'ready' | 'error';
 }
 
 declare global {

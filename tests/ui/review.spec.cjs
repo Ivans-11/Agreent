@@ -103,12 +103,18 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await page.goto('/');
     await page.screenshot({ path: 'test-results/desktop-empty.png', fullPage: true });
     const text = '取消自动续费后，已经支付的会员权益在剩余有效期内仍然有效。';
+    await page.getByRole('button', { name: '文本', exact: true }).click();
     await page.getByLabel('协议正文').fill(text);
     await page.getByRole('button', { name: '添加文字', exact: true }).click();
     await expect(page.locator('.source-item')).toHaveCount(1);
     await page.getByLabel('同意将本次材料与问题发送给上方配置的模型服务').check();
     await page.getByLabel('你的用途或关注点').fill('取消续费之后还能使用吗？');
     await page.getByRole('button', { name: '开始审查', exact: true }).click();
+    await expect(page.getByRole('button', { name: '查看全部', exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 460, height: 640 });
+    await page.screenshot({ path: 'test-results/floating-preview.png' });
+    await page.getByRole('button', { name: '查看全部', exact: true }).click();
+    await page.setViewportSize({ width: 1120, height: 780 });
     await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toBeVisible();
     await page.getByRole('button', { name: '原文依据 1 ↗' }).click();
     await expect(page.locator('mark')).toHaveText(text);
@@ -117,6 +123,9 @@ test('real UI and Python engine: submit, tool loop, citation, follow-up, export,
     await expect(page.getByRole('heading', { name: '取消续费不影响已购期限' })).toBeVisible();
     await page.getByRole('button', { name: '导出记录', exact: true }).click();
     await expect.poll(() => exported).toContain(text);
+    await page.getByRole('button', { name: '收起', exact: true }).click();
+    await expect(page.getByRole('button', { name: '查看全部', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '查看全部', exact: true }).click();
     await page.screenshot({ path: 'test-results/desktop-review.png', fullPage: true });
     await page.getByRole('button', { name: '清空会话', exact: true }).click();
     await expect(page.locator('.source-item')).toHaveCount(0);

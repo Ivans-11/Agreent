@@ -1,0 +1,171 @@
+.floating-panel {
+  border: 1px solid #d5d5d5;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.input-back {
+  padding: 10px 16px 0;
+}
+.input-back button {
+  border: 0;
+  padding: 0;
+  font-size: 11px;
+  color: #777;
+}
+.floating-panel header {
+  height: 42px;
+  padding: 0 12px;
+  -webkit-app-region: drag;
+}
+.floating-panel header button {
+  -webkit-app-region: no-drag;
+}
+.floating-panel .header-actions {
+  gap: 5px;
+}
+.floating-panel .header-actions button {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+.floating-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-bottom: 1px solid #e4e4e4;
+  flex-shrink: 0;
+}
+.floating-toolbar button {
+  font-size: 12px;
+  padding: 4px 10px;
+}
+.floating-toolbar .model-status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  font-size: 10px;
+}
+.floating-panel.compact main {
+  display: block;
+  overflow: auto;
+}
+.compact .sidebar,
+.compact .original {
+  display: none;
+}
+.compact.show-input .sidebar {
+  display: flex;
+  border: 0;
+  background: white;
+  padding: 16px;
+}
+.compact.show-input .workspace {
+  display: none;
+}
+.compact .workspace {
+  padding: 16px;
+  overflow: visible;
+}
+.compact .review-heading {
+  display: none;
+}
+.compact .question-box {
+  padding-bottom: 14px;
+}
+.compact .question-box > .section-head > span {
+  max-width: 65%;
+}
+.compact-materials {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  font-size: 11px;
+  color: #777;
+}
+.compact-materials span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.compact-materials button {
+  font-size: 11px;
+  flex-shrink: 0;
+  border: 0;
+  padding: 0;
+  color: #555;
+}
+.preview-empty {
+  padding: 24px 0;
+  color: #888;
+  font-size: 12px;
+}
+.review-preview {
+  padding-top: 18px;
+}
+.review-preview .section-head button {
+  font-size: 11px;
+  padding: 3px 8px;
+}
+.preview-summary {
+  margin: 12px 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+}
+.preview-finding {
+  display: block;
+  width: 100%;
+  white-space: normal;
+  text-align: left;
+  border: 0;
+  border-top: 1px solid #e8e8e8;
+  border-radius: 0;
+  padding: 11px 0;
+  background: none;
+}
+.preview-finding span {
+  display: block;
+  font-size: 10px;
+  margin-bottom: 3px;
+}
+.preview-finding strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+.scope-note {
+  border-top: 1px solid #e5e5e5;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.floating-panel .modal-backdrop {
+  padding: 10px;
+}
+.floating-panel .modal {
+  max-width: 100%;
+  max-height: calc(100vh - 20px);
+  padding: 16px;
+}
+.compact .window-grid {
+  grid-template-columns: repeat(2, 1fr);
+}
+.compact .window-grid img {
+  height: 90px;
+}
+.expanded main {
+  grid-template-columns: 220px minmax(290px, 1fr) minmax(280px, 1fr);
+}
+@media (max-width: 850px) {
+  .expanded main {
+    grid-template-columns: 190px minmax(270px, 1fr);
+    overflow: auto;
+  }
+  .expanded .original {
+    grid-column: 1/-1;
+    min-height: 300px;
+  }
+}
