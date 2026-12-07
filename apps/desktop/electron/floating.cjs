@@ -112,10 +112,12 @@ function createFloatingShell(panel, root) {
     const previous = phase;
     phase = value;
     broadcast();
-    // Show a completed preview next to the handle without stealing keyboard focus.
+    // Restore the preview without stealing focus, matching explicit panel opening.
     if (previous === 'busy' && ['ready', 'error'].includes(phase) && !panel.isVisible()) {
+      setMenu(false);
       expanded = false;
       placePanel();
+      launcher.hide();
       panel.showInactive();
       broadcast();
     }
