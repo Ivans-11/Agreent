@@ -33,7 +33,7 @@ Mac 打开 DMG 后将应用拖入“应用程序”。安装包包含运行环�
 ## 使用
 
 1. 在左下角 **模型设置** 中填写服务地址、模型名和密钥，支持 OpenAI 兼容的 Chat Completions / Responses 接口。模型须支持工具调用；查看图片和截图定位还需视觉能力。应用不提供模型额度。
-2. 应用启动后直接进入操作页面，提交材料；关闭页面后会收起为悬浮图标，点击图标即可恢复。也可选择窗口后点击 **允许并开始审查**。
+2. 点击或悬停悬浮图标，提交材料；也可选择窗口后点击 **允许并开始审查**。
 3. 展开面板，对照整理正文阅读结论，点击 **原文依据** 核查；继续提问或添加材料即可接着审查。
 
 左下角 **会话归档** 保存／导入 `.ars` 文件，**新建会话** 开始独立任务。归档包含原始材料、正文、对话和 Agent 工作上下文，不含模型密钥；目前没有自动保存，退出前请保存需要保留的会话。恢复任务需使用原模型服务、模型和接口，窗口需重新选择。
@@ -42,31 +42,12 @@ Mac 打开 DMG 后将应用拖入“应用程序”。安装包包含运行环�
 
 ## 开发
 
-推荐使用 Conda 环境 `agreement-agent`，其中包含 Node.js 24 和 Python 3.12。在 PowerShell 中运行：
+推荐 Node.js 24 LTS、Python 3.12，在仓库目录运行：
 
 ```bash
-conda activate agreement-agent
-$env:AGREEMENT_PYTHON = Join-Path $env:CONDA_PREFIX 'python.exe'
+node scripts/setup.mjs
 npm run dev
 ```
-
-如果当前 PowerShell 尚未初始化 Conda，先运行一次：
-
-```powershell
-(& 'C:\Users\wlz\miniconda3\Scripts\conda.exe' 'shell.powershell' 'hook') | Out-String | Invoke-Expression
-conda activate agreement-agent
-$env:AGREEMENT_PYTHON = 'E:\conda\envs\agreement-agent\python.exe'
-npm.cmd run dev
-```
-
-也可以完全跳过激活，直接使用环境中的解释器：
-
-```powershell
-$env:AGREEMENT_PYTHON = 'E:\conda\envs\agreement-agent\python.exe'
-E:\conda\envs\agreement-agent\npm.cmd run dev
-```
-
-`scripts/setup.mjs` 是原项目的自动安装脚本，会创建 `.venv`；当前本机 Conda 环境已经配置完成，不需要再次运行它。
 
 <details>
 <summary>测试与打包</summary>
