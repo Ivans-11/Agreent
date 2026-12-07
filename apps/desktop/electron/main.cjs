@@ -232,6 +232,8 @@ function registerHandlers() {
 
 app.whenReady().then(async () => {
   const icon = path.join(root, 'resources/icons/icon.png');
+  // Give Windows a stable taskbar identity for the application icon.
+  if (process.platform === 'win32') app.setAppUserModelId('org.agreementreview.desktop');
   if (process.platform === 'darwin') app.dock?.setIcon(icon);
   await loadSettings();
   window = new BrowserWindow({
@@ -244,7 +246,9 @@ app.whenReady().then(async () => {
     maximizable: false,
     minimizable: false,
     alwaysOnTop: false,
-    skipTaskbar: true,
+    // The working panel is the application window and should have a taskbar
+    // button. The floating launcher remains excluded from the taskbar below.
+    skipTaskbar: false,
     backgroundColor: '#ffffff',
     title: '协议审查助手',
     webPreferences: {

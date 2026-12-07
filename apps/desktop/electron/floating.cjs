@@ -69,6 +69,9 @@ function createFloatingShell(panel, root) {
     setMenu(false);
     expanded = false;
     placePanel();
+    // The panel is the normal working surface. Keep the small launcher available
+    // as the restore affordance only while the panel is hidden.
+    launcher.hide();
     panel.show();
     panel.focus();
     panel.webContents.send('shell:action', action);
@@ -76,6 +79,8 @@ function createFloatingShell(panel, root) {
   }
   function hide() {
     panel.hide();
+    placeLauncher();
+    launcher.showInactive();
     broadcast();
   }
   function handle(channel, callback) {
@@ -150,7 +155,8 @@ function createFloatingShell(panel, root) {
     quitting = true;
   });
   app.on('activate', () => {
-    launcher.show();
+    if (panel.isVisible()) panel.focus();
+    else show('preview');
   });
   screen.on('display-removed', () => {
     placeLauncher();
@@ -168,8 +174,9 @@ function createFloatingShell(panel, root) {
       : launcher.loadFile(path.join(root, 'dist/launcher.html'));
   Promise.all([ready, panelReady]).then(() => {
     placeLauncher();
-    launcher.showInactive();
-    broadcast();
+    // Start in the full working page. Closing it collapses the app to the
+    // floating launcher, which can restore the page without another menu step.
+    show('preview');
   });
   return {
     launcher,

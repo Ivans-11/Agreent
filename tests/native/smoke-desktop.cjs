@@ -33,8 +33,13 @@ const { promisify } = require('node:util');
     assert.equal(levels.find((w) => w.title !== '协议审查悬浮入口').top, false);
     await page.waitForFunction(() => !!window.agreement?.shell);
     await launcher.waitForLoadState();
+    assert.equal(
+      await page.evaluate(() => window.agreement.shell.get()).then((s) => s.visible),
+      true,
+      'The working panel should be visible on startup',
+    );
     await fs.mkdir('test-results', { recursive: true });
-    await launcher.screenshot({ path: path.resolve('test-results/native-floating-handle.png') });
+    await page.screenshot({ path: path.resolve('test-results/native-working-panel.png') });
     const before = await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()
         .find((w) => w.getTitle() === '协议审查悬浮入口')
@@ -78,6 +83,7 @@ finally:
         'Dragging must move the native window',
       );
     }
+    await page.getByRole('button', { name: '隐藏', exact: true }).click();
     await launcher.getByRole('button', { name: '协议审查悬浮入口', exact: true }).click();
     await launcher.getByRole('navigation').waitFor();
     await launcher.getByRole('button', { name: '协议审查悬浮入口', exact: true }).click();
